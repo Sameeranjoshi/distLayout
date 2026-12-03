@@ -1,8 +1,9 @@
 """The explorer page agrees with the Python library.
 
 A headless browser (node + playwright, skipped if absent) computes, for 10 layouts, the page's segment and herd
-origins, ranks and data regions, and the spec text it shows. Python then executes that text with the real
-``bind_tree`` and compares every number.
+origins, ranks and data regions, and the Python it shows. Python then executes that text with the real
+``bind_tree`` and compares every number. Each teaching step's code is also run, and every ``# ->`` comment
+in it must equal what the line returns.
 """
 
 import json
@@ -16,6 +17,7 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
+from spatial_proto import placement_table  # noqa: E402
 
 CFGS = [  # (physical, data, segment shape, herd shape, segment map, herd map)
     ((12, 8), (12, 8), (6, 4), (2, 2), "id", "id"),
@@ -40,12 +42,29 @@ const { chromium } = require('playwright');
   const out = await p.evaluate(cfgs => cfgs.map(c => {
     const cfg = {phys: c[0], data: c[1], seg: c[2], herd: c[3], segMap: c[4], herdMap: c[5]};
     const R = UL.compute(cfg); if (R.err) return {err: R.err};
-    return {spec: UL.specCode(R), herds: R.herds.map(h => ({seg: h.seg, herd: h.herd, segRank: h.segRank, herdRank: h.herdRank,
+    return {spec: UL.shortCode(R, true), herds: R.herds.map(h => ({seg: h.seg, herd: h.herd, segRank: h.segRank, herdRank: h.herdRank,
       gRank: h.gRank, segOrigin: h.segOrigin, origin: h.origin, data: h.data}))};
   }), cfgs);
-  console.log(JSON.stringify({out, errs})); await b.close();
+  const steps = await p.evaluate(() => UL.STEPS.map(st => {
+    const R = UL.compute(Object.assign({segMap: "id", herdMap: "id"}, st.cfg));
+    return R.err ? {err: R.err} : {title: st.t, code: UL.shortCode(R, st.show.includes("data"))};
+  }));
+  console.log(JSON.stringify({out, steps, errs})); await b.close();
 })();
 """
+
+
+def _table(tree):
+    """placement_table, also for a one-level tree (herds only: the page then shows one segment (0, 0))."""
+    if tree.children:
+        return placement_table(tree)
+    g = tree.view.grid
+    out = {}
+    for r, h in enumerate(g.coords()):
+        box = tree.view.held_region(h)
+        out[((0, 0), h)] = dict(seg_origin=(0, 0), seg_rank=0, herd_rank_local=r, herd_rank_global=r,
+                                herd_origin_abs=box.offset, herd_size=box.size)
+    return out
 
 
 def _have_playwright():
@@ -64,7 +83,7 @@ def test_page_agrees_with_python(tmp_path):
         assert "err" not in got, (cfg, got)
         ns = {}
         exec(got["spec"], ns)                                  # the text the page shows must run
-        table, data = ns["table"], ns["data_table"]
+        table, data = _table(ns["pes"]), _table(ns["data"])
         assert len(got["herds"]) == len(table)
         for h in got["herds"]:
             key = (tuple(h["seg"]), tuple(h["herd"]))
@@ -73,6 +92,14 @@ def test_page_agrees_with_python(tmp_path):
             assert tuple(h["origin"]) == t["herd_origin_abs"], (cfg, key)
             assert (h["segRank"], h["herdRank"], h["gRank"]) == (t["seg_rank"], t["herd_rank_local"], t["herd_rank_global"]), (cfg, key)
             assert (tuple(h["data"]["o"]), tuple(h["data"]["s"])) == (d["herd_origin_abs"], d["herd_size"]), (cfg, key)
+    for st in res["steps"]:
+        assert "err" not in st, st
+        ns = {}
+        exec(st["code"], ns)                                   # every step's code runs
+        for line in st["code"].splitlines():
+            if "# -> " in line:
+                expr, want = line.split("# -> ")
+                assert repr(eval(expr, ns)) == want.split("   ")[0].strip(), (st["title"], line)
 
 
 def test_artifacts_match_the_emitted_modules():
