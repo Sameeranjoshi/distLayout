@@ -1,0 +1,354 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1"><title>distlayout: unified layout explorer</title>
+<style>
+/* colour variables and card/tab/code styles are reused from docs/explorer.html */
+:root{--ink:#17253C;--muted:#52657B;--faint:#8896A8;--card:#F6F9FD;--line:#DDE7F2;--bg:#FFFFFF;
+--comm:#D95455;--code:#F4F7FB;--accent:#3978CF;--ok:#249A82;--warn:#B7791F}
+@media (prefers-color-scheme: dark){:root{--ink:#E8EEF6;--muted:#A9B7C8;--faint:#7D8FA3;--card:#18222F;--line:#2A3747;--bg:#0F1722;--code:#141D29}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:Aptos,"Segoe UI",Inter,system-ui,-apple-system,sans-serif;font-size:14px}
+.wrap{margin:0 auto;padding:18px 24px 32px;max-width:1500px}
+h1{font-size:22px;margin:0 0 4px;font-weight:700}
+.sub{color:var(--muted);margin:0 0 12px;font-size:13px;max-width:1000px}
+.presets{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px;align-items:center}
+.presets .lbl{font-size:13px;font-weight:600;color:var(--muted)}
+button,.btn{font:inherit;font-size:13px;border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:8px;padding:6px 12px;cursor:pointer}
+button.on{background:var(--accent);border-color:var(--accent);color:#fff}
+.main{display:grid;grid-template-columns:290px 1fr;gap:16px;align-items:start}
+@media(max-width:900px){.main{grid-template-columns:1fr}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;min-width:0}
+.card h2{font-size:14px;margin:0 0 4px}
+h3{font-size:12.5px;margin:12px 0 2px}
+label{display:block;color:var(--muted);font-size:12px;margin:7px 0 3px}
+input,select{font:inherit;font-size:13px;width:100%;padding:5px 7px;border:1px solid var(--line);border-radius:6px;background:var(--bg);color:var(--ink)}
+.row{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.chk{display:flex;gap:6px;align-items:center;margin:8px 0 0;color:var(--ink);font-size:13px}.chk input{width:auto}
+.err{color:var(--comm);font-size:12.5px;min-height:18px;margin-top:8px}
+.help{color:var(--faint);font-size:11.5px;margin:2px 0 0}
+.panels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px}
+@media(max-width:1250px){.panels{grid-template-columns:1fr 1fr}}
+@media(max-width:800px){.panels{grid-template-columns:1fr}}
+.panel h2 span.tag{font-weight:400;font-size:11.5px;color:var(--faint);margin-left:6px}
+.panel svg{width:100%;height:auto;display:block;margin-top:6px}
+.under{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}
+@media(max-width:1000px){.under{grid-template-columns:1fr}}
+table{border-collapse:collapse;width:100%;font-size:12.5px}
+td,th{padding:3px 6px;border-bottom:1px solid var(--line);text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600;width:42%}
+td.mono,.mono{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:12px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button{border:0;background:none;color:var(--muted);padding:6px 10px;border-bottom:2px solid transparent;border-radius:0}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.badge{display:inline-block;font-size:11px;font-weight:600;border-radius:5px;padding:1px 7px;margin:8px 0 6px;color:#fff}
+.b-exec{background:var(--ok)}.b-art{background:var(--accent)}.b-ill{background:var(--warn)}.b-fut{background:#8896A8}
+pre{background:var(--code);border:1px solid var(--line);border-radius:8px;margin:0;padding:10px 12px;font:12.5px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre;max-height:430px;overflow:auto}
+.ok{color:var(--ok);font-weight:600}.chg{color:var(--comm);font-weight:600}
+.note{color:var(--muted);font-size:12.5px;margin:6px 0 0}
+svg text{font-family:Aptos,"Segoe UI",Inter,system-ui,sans-serif}
+.pe{cursor:pointer}
+</style></head><body><div class="wrap">
+<h1>distlayout: unified layout explorer</h1>
+<p class="sub">One program, <span class="mono">C[i, j] = 2 * A[i, j] + 1</span>. The same decomposition vocabulary (<span class="mono">Block</span> cuts, a map, a layout tree) cuts the <b>data</b> and the <b>physical PE array</b>. Logical instances (launch, segment, herd, PE) sit between them. Change the placement and only the third panel moves.
+Exploratory prototype: the page re-implements the mapping in JavaScript, and <span class="mono">test_explorer.py</span> checks it against the Python library (see the notes below).</p>
+<div class="presets" id="presets"></div>
+<div class="main">
+ <div class="card" id="controls">
+  <h2>Layout</h2>
+  <label>Physical PE array (x × y)</label><select id="phys"></select>
+  <div class="row"><div><label>Data width</label><input id="dx" type="number" min="1"></div><div><label>Data height</label><input id="dy" type="number" min="1"></div></div>
+  <div class="help">Data must be a multiple of the PE array; each PE owns a k<sub>x</sub> × k<sub>y</sub> block.</div>
+  <h3>Segment shape (PEs)</h3><div class="row"><input id="sw" type="number" min="1"><input id="sh" type="number" min="1"></div>
+  <h3>Herd shape (PEs)</h3><div class="row"><input id="hw" type="number" min="1"><input id="hh" type="number" min="1"></div>
+  <h3>Placement (logical → physical)</h3>
+  <label>Segments</label><select id="segMap"></select>
+  <label>Herds inside each segment</label><select id="herdMap"></select>
+  <h3>Select by</h3>
+  <div class="row" id="level"><button data-l="seg" class="on">segment</button><button data-l="herd">herd</button></div>
+  <div style="margin-top:6px" class="row" id="level2"><button data-l="pe">PE</button><button id="clear">clear</button></div>
+  <div class="chk"><input type="checkbox" id="cmp"><label for="cmp" style="margin:0;color:inherit">Compare with identity placement</label></div>
+  <div class="chk"><input type="checkbox" id="sten"><label for="sten" style="margin:0;color:inherit">2D stencil: herd neighbours (proxy)</label></div>
+  <div class="err" id="err"></div>
+ </div>
+ <div>
+  <div class="panels" id="panels"></div>
+  <div class="under">
+   <div class="card"><h2>Mapping inspector</h2><div id="insp"></div></div>
+   <div class="card"><h2 id="cmpTitle">What changed, what did not</h2><div id="cmpBody"></div></div>
+  </div>
+  <div class="card" style="margin-top:12px">
+   <div class="tabs" id="tabs"><button data-t="spec" class="on">distLayout spec</button><button data-t="air">AIR artifact</button><button data-t="fut">Not built yet</button></div>
+   <div id="code"></div>
+  </div>
+ </div>
+</div>
+<div class="card" style="margin-top:14px"><h2>Notes</h2>
+<p class="note"><b>Implemented here:</b> block decomposition at three levels, placement maps (identity, reversal, transposition, rotation) on segments and herds, the inspector, comparison and the stencil proxy, all computed in the page. <b>Duplicated:</b> the page re-implements <span class="mono">Block</span>, the owner maps and the tree queries; <span class="mono">test_explorer.py</span> loads it in a headless browser and checks segment and herd origins, ranks and data regions against <span class="mono">bind_tree</span> for 10 layouts, and executes the spec text the page shows. <b>Illustrative:</b> any configuration whose data is larger than the PE array (no AIR kernel exists for it yet), and the stencil numbers, which are a distance proxy and not measured performance. Axes: x runs right, y runs down; enumeration is row-major over (x, y), the order of <span class="mono">Grid.coords()</span>.</p></div>
+</div>
+<script>
+"use strict";
+/*ARTIFACTS*/ const ARTIFACTS = {
+ "id|id": "air.segment @seg_0_0  { ...\n  ...\n  air.herd @herd_s0_h0  tile (...) in (2, 2) ... attributes {x_loc = 0 : i64, y_loc = 0 : i64} {\n    %cst = arith.constant 1.000000e+00 : f32\n    %alloc_13 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %alloc_14 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %0 = affine.apply #map()[%arg10]\n    %1 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%alloc_13[] [] [], %arg14[%0, %1] [1, 1] [4, 1]) : (memref<1x1xf32, 2 : i32>, memref<6x4xf32, 1 : i32>)\n    affine.for %arg16 = 0 to 1 {\n      affine.for %arg17 = 0 to 1 {\n        %4 = affine.load %alloc_13[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n        %5 = arith.addf %4, %4 : f32\n        %6 = arith.addf %5, %cst : f32\n        affine.store %6, %alloc_14[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n      }\n    }\n    memref.dealloc %alloc_13 : memref<1x1xf32, 2 : i32>\n    %2 = affine.apply #map()[%arg10]\n    %3 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%arg15[%2, %3] [1, 1] [4, 1], %alloc_14[] [] []) : (memref<6x4xf32, 1 : i32>, memref<1x1xf32, 2 : i32>)\n    memref.dealloc %alloc_14 : memref<1x1xf32, 2 : i32>\n  }\n  ...  (5 more herds, then 3 more segments)",
+ "revx|id": "air.segment @seg_0_0  { ...\n  ...\n  air.herd @herd_s0_h0  tile (...) in (2, 2) ... attributes {x_loc = 6 : i64, y_loc = 0 : i64} {\n    %cst = arith.constant 1.000000e+00 : f32\n    %alloc_13 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %alloc_14 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %0 = affine.apply #map()[%arg10]\n    %1 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%alloc_13[] [] [], %arg14[%0, %1] [1, 1] [4, 1]) : (memref<1x1xf32, 2 : i32>, memref<6x4xf32, 1 : i32>)\n    affine.for %arg16 = 0 to 1 {\n      affine.for %arg17 = 0 to 1 {\n        %4 = affine.load %alloc_13[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n        %5 = arith.addf %4, %4 : f32\n        %6 = arith.addf %5, %cst : f32\n        affine.store %6, %alloc_14[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n      }\n    }\n    memref.dealloc %alloc_13 : memref<1x1xf32, 2 : i32>\n    %2 = affine.apply #map()[%arg10]\n    %3 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%arg15[%2, %3] [1, 1] [4, 1], %alloc_14[] [] []) : (memref<6x4xf32, 1 : i32>, memref<1x1xf32, 2 : i32>)\n    memref.dealloc %alloc_14 : memref<1x1xf32, 2 : i32>\n  }\n  ...  (5 more herds, then 3 more segments)",
+ "id|rotx": "air.segment @seg_0_0  { ...\n  ...\n  air.herd @herd_s0_h0  tile (...) in (2, 2) ... attributes {x_loc = 4 : i64, y_loc = 0 : i64} {\n    %cst = arith.constant 1.000000e+00 : f32\n    %alloc_13 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %alloc_14 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %0 = affine.apply #map()[%arg10]\n    %1 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%alloc_13[] [] [], %arg14[%0, %1] [1, 1] [4, 1]) : (memref<1x1xf32, 2 : i32>, memref<6x4xf32, 1 : i32>)\n    affine.for %arg16 = 0 to 1 {\n      affine.for %arg17 = 0 to 1 {\n        %4 = affine.load %alloc_13[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n        %5 = arith.addf %4, %4 : f32\n        %6 = arith.addf %5, %cst : f32\n        affine.store %6, %alloc_14[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n      }\n    }\n    memref.dealloc %alloc_13 : memref<1x1xf32, 2 : i32>\n    %2 = affine.apply #map()[%arg10]\n    %3 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%arg15[%2, %3] [1, 1] [4, 1], %alloc_14[] [] []) : (memref<6x4xf32, 1 : i32>, memref<1x1xf32, 2 : i32>)\n    memref.dealloc %alloc_14 : memref<1x1xf32, 2 : i32>\n  }\n  ...  (5 more herds, then 3 more segments)",
+ "revx|rotx": "air.segment @seg_0_0  { ...\n  ...\n  air.herd @herd_s0_h0  tile (...) in (2, 2) ... attributes {x_loc = 10 : i64, y_loc = 0 : i64} {\n    %cst = arith.constant 1.000000e+00 : f32\n    %alloc_13 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %alloc_14 = memref.alloc() : memref<1x1xf32, 2 : i32>\n    %0 = affine.apply #map()[%arg10]\n    %1 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%alloc_13[] [] [], %arg14[%0, %1] [1, 1] [4, 1]) : (memref<1x1xf32, 2 : i32>, memref<6x4xf32, 1 : i32>)\n    affine.for %arg16 = 0 to 1 {\n      affine.for %arg17 = 0 to 1 {\n        %4 = affine.load %alloc_13[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n        %5 = arith.addf %4, %4 : f32\n        %6 = arith.addf %5, %cst : f32\n        affine.store %6, %alloc_14[%arg16, %arg17] : memref<1x1xf32, 2 : i32>\n      }\n    }\n    memref.dealloc %alloc_13 : memref<1x1xf32, 2 : i32>\n    %2 = affine.apply #map()[%arg10]\n    %3 = affine.apply #map()[%arg11]\n    air.dma_memcpy_nd (%arg15[%2, %3] [1, 1] [4, 1], %alloc_14[] [] []) : (memref<6x4xf32, 1 : i32>, memref<1x1xf32, 2 : i32>)\n    memref.dealloc %alloc_14 : memref<1x1xf32, 2 : i32>\n  }\n  ...  (5 more herds, then 3 more segments)"
+}; /*END*/
+
+// ---------- mapping (duplicates Block, OwnerMap and the layout tree; verified by test_explorer.py) ----------
+const MAPS = {
+  id:        {label:"identity",                 f:(x,y,n)=>[x,y],                       e:n=>["t0","t1"]},
+  revx:      {label:"reverse x",                f:(x,y,n)=>[n[0]-1-x,y],                e:n=>[`${n[0]-1} - t0`,"t1"]},
+  revy:      {label:"reverse y",                f:(x,y,n)=>[x,n[1]-1-y],                e:n=>["t0",`${n[1]-1} - t1`]},
+  revxy:     {label:"reverse x and y",          f:(x,y,n)=>[n[0]-1-x,n[1]-1-y],         e:n=>[`${n[0]-1} - t0`,`${n[1]-1} - t1`]},
+  transpose: {label:"transpose (square grids)", f:(x,y,n)=>[y,x],                       e:n=>["t1","t0"], need:n=>n[0]===n[1]},
+  rotx:      {label:"rotate x by one",          f:(x,y,n)=>[(x+1)%n[0],y],              e:n=>[`(t0 + 1) mod ${n[0]}`,"t1"]},
+};
+function invert(kind,n){            // MAPS[kind].f is physical block -> logical id; placement is its inverse
+  const inv={};
+  for(let x=0;x<n[0];x++)for(let y=0;y<n[1];y++){const [a,b]=MAPS[kind].f(x,y,n);inv[a+","+b]=[x,y];}
+  return inv;
+}
+function compute(cfg){
+  const {phys:[PX,PY],data:[DX,DY],seg:[sw,sh],herd:[hw,hh]}=cfg;
+  const bad=m=>({err:m});
+  for(const v of [PX,PY,DX,DY,sw,sh,hw,hh]) if(!Number.isInteger(v)||v<1) return bad("all sizes must be positive integers");
+  if(DX%PX||DY%PY) return bad(`data ${DX}×${DY} is not a multiple of the PE array ${PX}×${PY}`);
+  if(PX%sw||PY%sh) return bad(`segment ${sw}×${sh} does not tile the PE array ${PX}×${PY}`);
+  if(sw%hw||sh%hh) return bad(`herd ${hw}×${hh} does not tile the segment ${sw}×${sh}`);
+  const SX=PX/sw,SY=PY/sh,HX=sw/hw,HY=sh/hh,kx=DX/PX,ky=DY/PY,sn=[SX,SY],hn=[HX,HY];
+  for(const [k,n,w] of [[cfg.segMap,sn,"segment"],[cfg.herdMap,hn,"herd"]])
+    if(MAPS[k].need&&!MAPS[k].need(n)) return bad(`${MAPS[k].label} needs a square ${w} grid, this one is ${n[0]}×${n[1]}`);
+  if(SX*SY*HX*HY>200) return bad("too many herds for this prototype (limit 200)");
+  const segInv=invert(cfg.segMap,sn), herdInv=invert(cfg.herdMap,hn);
+  const herds=[];
+  for(let a=0;a<SX;a++)for(let b=0;b<SY;b++){
+    const [pa,pb]=segInv[a+","+b], so=[pa*sw,pb*sh];
+    for(let c=0;c<HX;c++)for(let d=0;d<HY;d++){
+      const [pc,pd]=herdInv[c+","+d], rel=[pc*hw,pd*hh];
+      const segRank=a*SY+b, herdRank=c*HY+d;
+      herds.push({seg:[a,b],herd:[c,d],segRank,herdRank,gRank:segRank*HX*HY+herdRank,
+        segOrigin:so,segSize:[sw,sh],origin:[so[0]+rel[0],so[1]+rel[1]],rel,size:[hw,hh],
+        segData:{o:[a*sw*kx,b*sh*ky],s:[sw*kx,sh*ky]},
+        data:{o:[(a*sw+c*hw)*kx,(b*sh+d*hh)*ky],s:[hw*kx,hh*ky]},
+        logical:[a*sw+c*hw,b*sh+d*hh]});
+    }}
+  return {cfg,PX,PY,DX,DY,SX,SY,HX,HY,sw,sh,hw,hh,kx,ky,herds,nSeg:SX*SY,nHerd:HX*HY,
+    find:(a,b,c,d)=>herds[((a*SY+b)*HX*HY)+c*HY+d]};
+}
+const hue=(R,r)=>Math.round((r*360/Math.max(R.nSeg,1)+12)%360);
+const colour=(R,h)=>`hsl(${hue(R,h.segRank)},58%,${R.nHerd>1?78-32*h.herdRank/(R.nHerd-1):66}%)`;
+const same=(s,h,lvl)=>!s.seg||(h.seg+""===s.seg&&(lvl<1||!s.herd||h.herd+""===s.herd));
+
+// ---------- executable spec text ----------
+function mapCode(kind,n,name){
+  const g=`Grid((${n[0]}, ${n[1]}))`, e=MAPS[kind].e(n);
+  return kind==="id"?`${name} = Map(${g}, {0: 0, 1: 1})`:`${name} = OwnerMap(${g}, {0: "${e[0]}", 1: "${e[1]}"})`;
+}
+function specCode(R){
+  const c=R.cfg,sn=[R.SX,R.SY],hn=[R.HX,R.HY];
+  return `from distlayout import Block, DataSource, Decomposition, Grid, Layout, Map, OwnerMap, bind_tree
+from spatial_proto import placement_table      # helper from docs/unified_layout (queries only)
+
+def hierarchy(shape, seg_map, herd_map):       # ONE function cuts both the data and the PE array
+    herd = Layout(Decomposition(Block(0, ${R.HX}), Block(1, ${R.HY})), herd_map, level="herd")
+    seg = Layout(Decomposition(Block(0, ${R.SX}), Block(1, ${R.SY})), seg_map, level="segment", inner=herd)
+    return bind_tree(DataSource(None, shape), seg)
+
+${mapCode("id",sn,"IDENT_SEG")}
+${mapCode("id",hn,"IDENT_HERD")}
+${mapCode(c.segMap,sn,"seg_map")}      # physical block t holds logical segment seg_map(t)
+${mapCode(c.herdMap,hn,"herd_map")}
+
+data = hierarchy((${R.DX}, ${R.DY}), IDENT_SEG, IDENT_HERD)    # who owns which data: no placement
+space = hierarchy((${R.PX}, ${R.PY}), seg_map, herd_map)       # where logical instances sit on the PEs
+table, data_table = placement_table(space), placement_table(data)
+# table[((a, b), (c, d))]["seg_origin" | "herd_origin_abs" | "seg_rank" | "herd_rank_local" | "herd_rank_global"]
+# data_table[((a, b), (c, d))]["herd_origin_abs"], ["herd_size"]   -> the herd's data region`;
+}
+function artifactKey(R){
+  const c=R.cfg;
+  if(R.PX!==12||R.PY!==8||R.DX!==12||R.DY!==8||R.sw!==6||R.sh!==4||R.hw!==2||R.hh!==2) return null;
+  const k=`${c.segMap}|${c.herdMap}`; return ARTIFACTS[k]?k:null;
+}
+
+// ---------- state ----------
+const PHYS=[[12,8,6,4,2,2],[16,8,8,4,2,2],[8,8,4,4,2,2]];
+const S={phys:[12,8],data:[12,8],seg:[6,4],herd:[2,2],segMap:"id",herdMap:"id",lvl:"seg",sel:{},cmp:false,sten:false,tab:"spec"};
+const PRESETS=[
+ {name:"1. Identity: data, logical, physical line up",set:{data:[12,8],segMap:"id",herdMap:"id",cmp:false,sten:false}},
+ {name:"2. Reverse segments: only the physical panel moves",set:{data:[12,8],segMap:"revx",herdMap:"id",cmp:true,sten:false}},
+ {name:"3. Larger data 24×16 (illustrative)",set:{data:[24,16],segMap:"id",herdMap:"id",cmp:false,sten:false}},
+ {name:"4. Stencil: same program, different communication proxy",set:{data:[12,8],segMap:"revx",herdMap:"rotx",cmp:true,sten:true}},
+];
+const $=id=>document.getElementById(id);
+const cfgOf=(over={})=>Object.assign({},{phys:S.phys,data:S.data,seg:S.seg,herd:S.herd,segMap:S.segMap,herdMap:S.herdMap},over);
+
+// ---------- drawing ----------
+function peRects(R,pos,dim,extra=""){          // pos(h,e,f)->[x,y] in cells ; dim(h)->[w,h]
+  let out="";
+  for(const h of R.herds)for(let e=0;e<R.hw;e++)for(let f=0;f<R.hh;f++){
+    const [x,y]=pos(h,e,f),[w,hh]=dim(h);
+    const on=same(S.sel,h,S.lvl==="seg"?0:1)&&(S.lvl!=="pe"||!S.sel.pe||S.sel.pe===e+","+f);
+    out+=`<rect class="pe" data-seg="${h.seg}" data-herd="${h.herd}" data-pe="${e},${f}" x="${x}" y="${y}" width="${w}" height="${hh}" fill="${colour(R,h)}" stroke="rgba(0,0,0,.18)" stroke-width="${extra||0.6}" opacity="${S.sel.seg&&!on?0.22:1}"/>`;
+  }
+  return out;
+}
+function outlines(R,posH,posS,sc,wh){          // herd + segment outlines
+  let o="";
+  for(const h of R.herds){const [x,y]=posH(h);o+=`<rect x="${x*sc}" y="${y*sc}" width="${R.hw*wh[0]*sc}" height="${R.hh*wh[1]*sc}" fill="none" stroke="rgba(0,0,0,.45)" stroke-width="1" pointer-events="none"/>`;}
+  const seen=new Set();
+  for(const h of R.herds){if(seen.has(h.segRank))continue;seen.add(h.segRank);const [x,y]=posS(h);
+    o+=`<rect x="${x*sc}" y="${y*sc}" width="${R.sw*wh[0]*sc}" height="${R.sh*wh[1]*sc}" fill="none" stroke="var(--ink)" stroke-width="2" pointer-events="none"/>`;}
+  return o;
+}
+function physSVG(R,withEdges){
+  const sc=Math.max(10,Math.floor(380/Math.max(R.PX,R.PY))),W=R.PX*sc,H=R.PY*sc,m=16;
+  let s=`<svg viewBox="${-m} ${-m} ${W+m+4} ${H+m+4}">`;
+  s+=`<g transform="scale(${sc})">`+peRects(R,(h,e,f)=>[h.origin[0]+e,h.origin[1]+f],()=>[1,1],0.05)+`</g>`;
+  s+=outlines(R,h=>h.origin,h=>h.segOrigin,sc,[1,1]);
+  for(const h of R.herds)s+=`<text x="${(h.origin[0]+R.hw/2)*sc}" y="${(h.origin[1]+R.hh/2)*sc+3}" font-size="${Math.min(sc*.5,11)}" text-anchor="middle" fill="#17253C" pointer-events="none">#${h.gRank}</text>`;
+  for(let x=0;x<R.PX;x+=Math.max(1,Math.round(24/sc)))s+=`<text x="${x*sc+sc/2}" y="-4" font-size="7" text-anchor="middle" fill="var(--faint)">${x}</text>`;
+  for(let y=0;y<R.PY;y++)s+=`<text x="-4" y="${y*sc+sc/2+2}" font-size="7" text-anchor="end" fill="var(--faint)">${y}</text>`;
+  if(withEdges){for(const [a,b] of stencilEdges(R)){const A=R.herds[a],B=R.herds[b];
+    s+=`<line x1="${(A.origin[0]+R.hw/2)*sc}" y1="${(A.origin[1]+R.hh/2)*sc}" x2="${(B.origin[0]+R.hw/2)*sc}" y2="${(B.origin[1]+R.hh/2)*sc}" stroke="var(--comm)" stroke-width="1.6" opacity=".8" pointer-events="none"/>`;}}
+  return s+"</svg>";
+}
+function dataSVG(R){
+  const sc=Math.max(6,Math.floor(380/Math.max(R.DX,R.DY))),W=R.DX*sc,H=R.DY*sc,m=16;
+  let s=`<svg viewBox="${-m} ${-m} ${W+m+4} ${H+m+4}"><g transform="scale(${sc})">`;
+  s+=peRects(R,(h,e,f)=>[(h.logical[0]+e)*R.kx,(h.logical[1]+f)*R.ky],()=>[R.kx,R.ky],0.05)+"</g>";
+  s+=outlines(R,h=>[h.data.o[0]/1,h.data.o[1]/1],h=>[h.segData.o[0],h.segData.o[1]],sc,[R.kx,R.ky]);
+  s+=`<text x="${W/2}" y="-4" font-size="8" text-anchor="middle" fill="var(--faint)">j axis x: 0 … ${R.DX-1}</text>`;
+  return s+"</svg>";
+}
+function logicalSVG(R){
+  const pe=15,hp=4,hg=6,sp=8,sg=12,top=26;
+  const hW=R.hw*pe+2*hp,hH=R.hh*pe+2*hp,sW=R.HX*hW+(R.HX+1)*hg+2*sp-2*hg+hg,sH=R.HY*hH+(R.HY+1)*hg+sp+20;
+  const W=R.SX*sW+(R.SX+1)*sg,H=R.SY*sH+(R.SY+1)*sg+top;
+  let s=`<svg viewBox="0 0 ${W} ${H}"><rect x="1" y="1" width="${W-2}" height="${H-2}" rx="6" fill="none" stroke="var(--faint)" stroke-dasharray="4 3"/>`;
+  s+=`<text x="8" y="16" font-size="11" font-weight="600" fill="var(--ink)">Launch</text>`;
+  for(const h of R.herds){
+    const [a,b]=h.seg,[c,d]=h.herd,sx=sg+a*(sW+sg),sy=top+sg+b*(sH+sg);
+    if(c===0&&d===0)s+=`<rect x="${sx}" y="${sy}" width="${sW}" height="${sH}" rx="5" fill="hsl(${hue(R,h.segRank)},50%,50%)" fill-opacity=".10" stroke="var(--ink)" stroke-width="1.6"/><text x="${sx+6}" y="${sy+13}" font-size="10" font-weight="600" fill="var(--ink)">Segment (${a},${b}) · rank ${h.segRank}</text>`;
+    const hx=sx+sp+hg*0+c*(hW+hg),hy=sy+20+d*(hH+hg);
+    s+=`<rect x="${hx}" y="${hy}" width="${hW}" height="${hH}" rx="3" fill="none" stroke="rgba(0,0,0,.45)"/>`;
+    for(let e=0;e<R.hw;e++)for(let f=0;f<R.hh;f++){
+      const on=same(S.sel,h,S.lvl==="seg"?0:1)&&(S.lvl!=="pe"||!S.sel.pe||S.sel.pe===e+","+f);
+      s+=`<rect class="pe" data-seg="${h.seg}" data-herd="${h.herd}" data-pe="${e},${f}" x="${hx+hp+e*pe}" y="${hy+hp+f*pe}" width="${pe-1}" height="${pe-1}" rx="2" fill="${colour(R,h)}" stroke="rgba(0,0,0,.18)" opacity="${S.sel.seg&&!on?0.22:1}"/>`;}
+    s+=`<text x="${hx+hW/2}" y="${hy+hH-1.5}" font-size="7" text-anchor="middle" fill="var(--ink)" pointer-events="none">#${h.gRank}</text>`;
+  }
+  return s+"</svg>";
+}
+
+// ---------- stencil proxy ----------
+function stencilEdges(R){
+  const E=[],idx={};R.herds.forEach((h,i)=>idx[[h.seg[0]*R.HX+h.herd[0],h.seg[1]*R.HY+h.herd[1]]]=i);
+  for(const [k,i] of Object.entries(idx)){const [gx,gy]=k.split(",").map(Number);
+    for(const [dx,dy] of [[1,0],[0,1]]){const j=idx[[gx+dx,gy+dy]];if(j!==undefined)E.push([i,j]);}}
+  return E;
+}
+function stencilStats(R){
+  let tot=0,max=0,far=0;const E=stencilEdges(R);
+  for(const [i,j] of E){const A=R.herds[i],B=R.herds[j];
+    const d=Math.abs(A.origin[0]-B.origin[0])+Math.abs(A.origin[1]-B.origin[1]);tot+=d;max=Math.max(max,d);
+    const gx=Math.max(B.origin[0]-(A.origin[0]+R.hw),A.origin[0]-(B.origin[0]+R.hw),0),gy=Math.max(B.origin[1]-(A.origin[1]+R.hh),A.origin[1]-(B.origin[1]+R.hh),0);
+    if(gx+gy>0)far++;}
+  return {edges:E.length,total:tot,max,far};
+}
+
+// ---------- inspector, comparison, code ----------
+const fmtR=r=>`x ${r.o[0]}:${r.o[0]+r.s[0]}, y ${r.o[1]}:${r.o[1]+r.s[1]}`;
+function inspector(R){
+  const s=S.sel; if(!s.seg) return `<p class="note">Click a segment, herd or PE in any panel (choose the level on the left). The same selection is highlighted in all three views.</p>`;
+  const [a,b]=s.seg.split(",").map(Number),segH=R.find(a,b,0,0);
+  const row=(k,v)=>`<tr><th>${k}</th><td class="mono">${v}</td></tr>`;
+  let t=`<table>`+row("Logical identity (segment)",`segment (${a},${b}), rank ${segH.segRank}`)+row("Parent","launch");
+  t+=row("Segment physical origin",`(${segH.segOrigin})`)+row("Segment physical footprint",`x ${segH.segOrigin[0]}:${segH.segOrigin[0]+R.sw}, y ${segH.segOrigin[1]}:${segH.segOrigin[1]+R.sh}`)+row("Segment owned data",fmtR(segH.segData));
+  if(s.herd){const [c,d]=s.herd.split(",").map(Number),h=R.find(a,b,c,d);
+    t+=`<tr><th colspan="2" style="padding-top:8px">Herd</th></tr>`+row("Logical identity",`herd (${c},${d}) of segment (${a},${b})`)+row("Parent",`segment (${a},${b})`)
+      +row("Local coordinates (in segment)",`(${c},${d}); local rank ${h.herdRank}`)+row("Global logical rank",`${h.gRank}  = ${h.segRank}·${R.nHerd} + ${h.herdRank}`)
+      +row("Physical origin (absolute)",`(${h.origin})`)+row("Origin relative to segment",`(${h.rel})`)+row("Physical footprint",`x ${h.origin[0]}:${h.origin[0]+R.hw}, y ${h.origin[1]}:${h.origin[1]+R.hh}`)
+      +row("Owned data region",fmtR(h.data))+row("Local data dimensions",`${h.data.s[0]} × ${h.data.s[1]}`);
+    if(s.pe){const [e,f]=s.pe.split(",").map(Number),lx=h.logical[0]+e,ly=h.logical[1]+f;
+      t+=`<tr><th colspan="2" style="padding-top:8px">PE</th></tr>`+row("Logical identity",`PE (${e},${f}) of herd (${c},${d})`)+row("Local coordinates (in herd)",`(${e},${f}); local rank ${e*R.hh+f}`)
+        +row("Global logical rank",`${h.gRank*R.hw*R.hh+e*R.hh+f}`)+row("Logical PE coordinate",`(${lx},${ly})`)+row("Physical coordinate",`(${h.origin[0]+e},${h.origin[1]+f})`)
+        +row("Owned data region",fmtR({o:[lx*R.kx,ly*R.ky],s:[R.kx,R.ky]}))+row("Local data dimensions",`${R.kx} × ${R.ky}`);}}
+  return t+`</table><p class="note">Logical coordinates and ranks never change with placement; the physical rows do.</p>`;
+}
+function comparison(R){
+  const I=compute(cfgOf({segMap:"id",herdMap:"id"}));
+  const dataSame=JSON.stringify(R.herds.map(h=>[h.seg,h.herd,h.data]))===JSON.stringify(I.herds.map(h=>[h.seg,h.herd,h.data]));
+  const idSame=JSON.stringify(R.herds.map(h=>[h.seg,h.herd,h.gRank]))===JSON.stringify(I.herds.map(h=>[h.seg,h.herd,h.gRank]));
+  const moved=R.herds.filter((h,i)=>h.origin+""!==I.herds[i].origin+"").length;
+  const yes=x=>x?`<span class="ok">unchanged</span>`:`<span class="chg">CHANGED</span>`;
+  let t=`<table><tr><th>Computation</th><td>C[i,j] = 2·A[i,j] + 1 &nbsp; ${yes(true)}</td></tr>
+   <tr><th>Data decomposition (every PE's data region)</th><td>${yes(dataSame)}</td></tr>
+   <tr><th>Logical identities and ranks</th><td>${yes(idSame)}</td></tr>
+   <tr><th>Physical herd origins</th><td>${moved===0?`<span class="ok">unchanged</span>`:`<span class="chg">${moved} of ${R.herds.length} herds moved</span>`}</td></tr></table>`;
+  if(S.sten){const a=stencilStats(I),b=stencilStats(R);
+    t+=`<h3>2D stencil between neighbouring herds <span class="mono" style="font-weight:400">(proxy, not measured)</span></h3><table>
+    <tr><th></th><td><b>identity</b></td><td><b>this placement</b></td></tr>
+    <tr><th>logical neighbour edges</th><td class="mono">${a.edges}</td><td class="mono">${b.edges}</td></tr>
+    <tr><th>Σ Manhattan distance of herd origins (PEs)</th><td class="mono">${a.total}</td><td class="mono">${b.total}</td></tr>
+    <tr><th>longest edge (PEs)</th><td class="mono">${a.max}</td><td class="mono">${b.max}</td></tr>
+    <tr><th>edges between non-touching footprints</th><td class="mono">${a.far}</td><td class="mono">${b.far}</td></tr></table>
+    <p class="note">Edges join herds whose data neighbours each other. Distance is a layout-only proxy: no routing, congestion or hardware model.</p>`;}
+  return t;
+}
+function codeView(R){
+  if(S.tab==="spec") return `<span class="badge b-exec">EXECUTABLE with the current distlayout</span><pre>${esc(specCode(R))}</pre>
+    <p class="note">The text runs as shown (<span class="mono">test_explorer.py</span> executes it and compares the results with this page). Only the page's <i>drawing</i> is new.</p>`;
+  if(S.tab==="air"){const k=artifactKey(R);
+    if(k) return `<span class="badge b-art">PRE-GENERATED compiler artifact</span><pre>${esc(ARTIFACTS[k])}</pre><p class="note">Excerpt of the module that <span class="mono">phase1_kernel.py</span> emits through <span class="mono">air.api</span> for this placement (first segment, first herd). The herd's <span class="mono">x_loc/y_loc</span> are the only lines that change between placements. Statically checked; not run on hardware.</p>`;
+    return `<span class="badge b-ill">NO ARTIFACT for this configuration</span><p class="note">Pre-generated modules exist for a 12×8 array, 12×8 data, 6×4 segments, 2×2 herds, with segment placement identity or reverse-x and herd placement identity or rotate-x. ${R.DX>R.PX||R.DY>R.PY?"Larger data per PE is illustrative: the Phase 1 kernel moves one element per core and has not been extended to blocks.":"Other shapes are not generated yet."}</p>`;}
+  return `<span class="badge b-fut">FUTURE: nothing here exists yet</span><ul class="note"><li>Segment placement attributes from the DSL (<span class="mono">air.segment</span> has no <span class="mono">at=</span>; today only herds are pinned).</li><li>Compute assignment as its own layout (here the data layout doubles as the work split).</li><li>Exclusivity and containment validators for placements, holes for reserved tiles.</li><li>Arbitrary permutations (tables over several cuts) and snake orders.</li><li>Irregular, sparse and heterogeneous layouts, and real communication plans.</li></ul>`;
+}
+const esc=t=>t.replace(/&/g,"&amp;").replace(/</g,"&lt;");
+
+// ---------- render ----------
+function render(){
+  const R=compute(cfgOf());
+  $("err").textContent=R.err||"";
+  if(R.err){$("panels").innerHTML="";return;}
+  const tag=(R.DX>R.PX||R.DY>R.PY)?`<span class="tag">illustrative: ${R.kx}×${R.ky} data per PE</span>`:"";
+  let html=`<div class="card panel"><h2>① Data layout${tag}</h2><div class="note">${R.DX}×${R.DY} tensor C (and A), cut by the logical hierarchy. Never moves with placement.</div>${dataSVG(R)}</div>
+  <div class="card panel"><h2>② Logical execution layout</h2><div class="note">launch → ${R.nSeg} segments → ${R.nHerd} herds each → ${R.hw*R.hh} PEs each. # = global herd rank.</div>${logicalSVG(R)}</div>
+  <div class="card panel"><h2>③ Physical layout</h2><div class="note">${R.PX}×${R.PY} PEs. Thick lines: segment footprints. Colours = logical identity.</div>${physSVG(R,S.sten)}</div>`;
+  if(S.cmp){const I=compute(cfgOf({segMap:"id",herdMap:"id"}));html+=`<div class="card panel" style="grid-column:3"><h2>③′ Physical, identity placement</h2><div class="note">Same program, same colours.</div>${physSVG(I,S.sten)}</div>`;}
+  $("panels").innerHTML=html;
+  $("insp").innerHTML=inspector(R);
+  $("cmpTitle").textContent=S.cmp?"What changed, what did not":"What changed, what did not (turn on compare)";
+  $("cmpBody").innerHTML=S.cmp||S.sten?comparison(R):`<p class="note">Turn on "Compare with identity placement" to see the invariants of the program under a placement change.</p>`;
+  $("code").innerHTML=codeView(R);
+  document.querySelectorAll("#tabs button").forEach(b=>b.classList.toggle("on",b.dataset.t===S.tab));
+  document.querySelectorAll("#level button,#level2 button[data-l]").forEach(b=>b.classList.toggle("on",b.dataset.l===S.lvl));
+  document.querySelectorAll("#presets button").forEach(b=>b.classList.toggle("on",b.dataset.p===S.preset));
+  window.UL.last=R;
+}
+function sync(){
+  $("phys").value=S.phys.join("×");$("dx").value=S.data[0];$("dy").value=S.data[1];
+  $("sw").value=S.seg[0];$("sh").value=S.seg[1];$("hw").value=S.herd[0];$("hh").value=S.herd[1];
+  $("segMap").value=S.segMap;$("herdMap").value=S.herdMap;$("cmp").checked=S.cmp;$("sten").checked=S.sten;
+}
+function setPhys(i){const p=PHYS[i];S.phys=[p[0],p[1]];S.seg=[p[2],p[3]];S.herd=[p[4],p[5]];S.data=[p[0],p[1]];S.sel={};}
+function apply(set){Object.assign(S,JSON.parse(JSON.stringify(set)));S.sel={};}
+function init(){
+  $("presets").innerHTML=`<span class="lbl">Presets</span>`+PRESETS.map((p,i)=>`<button data-p="${i}">${p.name}</button>`).join("");
+  $("phys").innerHTML=PHYS.map(p=>`<option>${p[0]}×${p[1]}</option>`).join("");
+  for(const id of ["segMap","herdMap"])$(id).innerHTML=Object.entries(MAPS).map(([k,v])=>`<option value="${k}">${v.label}</option>`).join("");
+  $("presets").onclick=e=>{const i=e.target.dataset.p;if(i===undefined)return;S.preset=i;setPhys(0);apply(PRESETS[i].set);sync();render();};
+  $("phys").onchange=e=>{setPhys(e.target.selectedIndex);S.preset=null;sync();render();};
+  for(const [id,f] of [["dx",v=>S.data[0]=v],["dy",v=>S.data[1]=v],["sw",v=>S.seg[0]=v],["sh",v=>S.seg[1]=v],["hw",v=>S.herd[0]=v],["hh",v=>S.herd[1]=v]])
+    $(id).oninput=e=>{f(parseInt(e.target.value));S.sel={};S.preset=null;render();};
+  $("segMap").onchange=e=>{S.segMap=e.target.value;S.preset=null;render();};
+  $("herdMap").onchange=e=>{S.herdMap=e.target.value;S.preset=null;render();};
+  $("cmp").onchange=e=>{S.cmp=e.target.checked;render();};$("sten").onchange=e=>{S.sten=e.target.checked;render();};
+  document.querySelectorAll("#level button,#level2 button[data-l]").forEach(b=>b.onclick=()=>{S.lvl=b.dataset.l;render();});
+  $("clear").onclick=()=>{S.sel={};render();};
+  $("tabs").onclick=e=>{if(e.target.dataset.t){S.tab=e.target.dataset.t;render();}};
+  $("panels").onclick=e=>{const t=e.target.closest(".pe");if(!t)return;
+    S.sel={seg:t.dataset.seg};if(S.lvl!=="seg")S.sel.herd=t.dataset.herd;if(S.lvl==="pe")S.sel.pe=t.dataset.pe;render();};
+  S.preset="0";apply(PRESETS[0].set);sync();render();
+}
+window.UL={compute,specCode,cfgOf,S,sync,render,apply,PRESETS,MAPS,stencilStats};
+init();
+</script></body></html>
