@@ -23,7 +23,7 @@ def test_owner_computes_is_all_local_under_any_placement():
     for p in PLACE:
         r = report("blocks", "owner computes", p)
         assert (r["remote"], r["hops"]) == (0, 0)
-    assert report("blocks, x flip", "blocks, x flip", "identity")["remote"] == 0     # compute follows data
+        assert report("blocks, x flip", "owner computes", p)["remote"] == 0          # compute follows data
 
 
 def test_placement_changes_distance_but_not_locality():
@@ -39,7 +39,7 @@ def test_each_mapping_changes_only_its_own_view():
     assert key(report(place="reverse x")["rows"], "owner") == key(base, "owner")
     assert key(report(place="reverse x")["rows"], "worker") == key(base, "worker")
     assert key(report(compute="row strips")["rows"], "owner") == key(base, "owner")
-    assert key(report(data="blocks, x flip")["rows"], "worker") == key(base, "worker")
+    assert key(report(data="blocks, x flip", compute="blocks")["rows"], "worker") == key(base, "worker")
 
 
 def test_placement_is_one_worker_per_pe():

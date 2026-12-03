@@ -34,13 +34,14 @@ IDENT = {0: 0, 1: 1}
 DATA = {
     "blocks":         (BLOCKS, Map(WORKERS, IDENT)),
     "blocks, x flip": (BLOCKS, OwnerMap(WORKERS, {0: "3 - t0", 1: "t1"})),
+    "row strips":     (Decomposition(Block(0, 8), Block(1, 1)), OwnerMap(WORKERS, {0: "t0 floordiv 2", 1: "t0 mod 2"})),
 }
 
 # -- 2. compute: iteration -> executing worker (the iteration space is bound like a tensor) --
 COMPUTE = {
-    "owner computes": (BLOCKS, Map(WORKERS, IDENT)),
+    "owner computes": None,                              # the data mapping itself: run where the data lives
+    "blocks":         (BLOCKS, Map(WORKERS, IDENT)),     # fixed 2x2 blocks, whatever the data does
     "shifted by one": (BLOCKS, OwnerMap(WORKERS, {0: "(t0 + 1) mod 4", 1: "t1"})),
-    "blocks, x flip": (BLOCKS, OwnerMap(WORKERS, {0: "3 - t0", 1: "t1"})),
     "row strips":     (Decomposition(Block(0, 8), Block(1, 1)), OwnerMap(WORKERS, {0: "t0 mod 4", 1: "t0 floordiv 4"})),
 }
 
@@ -56,7 +57,7 @@ PLACE = {
 def views(data="blocks", compute="owner computes", place="identity"):
     """The three bound views. Each is an ordinary ``bind``; none knows about the others."""
     d = bind(DataSource(None, SHAPE), *DATA[data])                       # tensor index space
-    c = bind(DataSource(None, SHAPE), *COMPUTE[compute])                 # iteration space
+    c = bind(DataSource(None, SHAPE), *(COMPUTE[compute] or DATA[data]))  # iteration space
     p = bind(DataSource(None, PES), Decomposition(Block(0, PES[0]), Block(1, PES[1])), PLACE[place])  # PE array
     return d, c, p
 
@@ -123,8 +124,8 @@ COMPARISONS = [  # each row changes the named mappings relative to the baseline 
     ("placement",         "blocks",         "owner computes", "interleave"),
     ("compute",           "blocks",         "shifted by one", "identity"),
     ("compute",           "blocks",         "row strips",     "identity"),
-    ("data",              "blocks, x flip", "owner computes", "identity"),
-    ("data + compute",    "blocks, x flip", "blocks, x flip", "identity"),
+    ("data",              "blocks, x flip", "blocks",         "identity"),
+    ("data + compute",    "blocks, x flip", "owner computes", "identity"),
     ("compute + place",   "blocks",         "shifted by one", "reverse x"),
     ("compute + place",   "blocks",         "shifted by one", "interleave"),
     ("all three",         "blocks, x flip", "row strips",     "interleave"),

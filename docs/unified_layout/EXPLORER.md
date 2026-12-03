@@ -1,5 +1,7 @@
 # Spatial layout explorer
 
+The page now has three tabs: **Data layout** (unchanged), **Spatial layout (AIR)** (below), and **Data · compute · placement** (`explorer.html#maps`, see `STENCIL_EXPERIMENT.md`). The third tab shows the three mappings for the elementwise kernel and the 5-point stencil, in seven guided examples.
+
 The spatial explorer is the **Spatial layout (AIR)** tab of `../explorer.html`, written inline in that file (no frame), so it works on any host. `explorer.html` in this folder only redirects to that tab. The original **Data layout** tab is unchanged.
 
 Examples, one idea at a time, in the same grouped style as the Data layout tab:

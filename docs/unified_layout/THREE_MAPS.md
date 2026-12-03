@@ -34,8 +34,8 @@ Output of the demo. Each row changes the named mapping(s) from the baseline.
 | placement | blocks | owner computes | interleave | 32 | 0 | 0 | 0 |
 | compute | blocks | shifted by one | identity | 0 | 32 | 48 | 3 |
 | compute | blocks | row strips | identity | 4 | 28 | 48 | 3 |
-| data | blocks, x flip | owner computes | identity | 0 | 32 | 64 | 3 |
-| data + compute | blocks, x flip | blocks, x flip | identity | 32 | 0 | 0 | 0 |
+| data | blocks, x flip | blocks | identity | 0 | 32 | 64 | 3 |
+| data + compute | blocks, x flip | owner computes | identity | 32 | 0 | 0 | 0 |
 | compute + place | blocks | shifted by one | reverse x | 0 | 32 | 48 | 3 |
 | compute + place | blocks | shifted by one | interleave | 0 | 32 | 64 | 3 |
 | all three | blocks, x flip | row strips | interleave | 4 | 28 | 64 | 4 |
@@ -46,8 +46,8 @@ Output of the demo. Each row changes the named mapping(s) from the baseline.
 What the rows show:
 
 - **Placement alone never changes locality.** It changes distance only when something is remote (48 → 64 with interleave).
-- **"Owner computes" is not a special mode.** It is the case where the compute map equals the data map (rows 1 and 7).
-- **The result is the same in all 32 combinations.** The test replays the kernel with per-owner stores and gets `2*A + 1` every time.
+- **"Owner computes" is not a special mode.** It reuses the data mapping as the compute mapping (rows 1 and 7). `blocks` is the same cut held fixed while the data moves.
+- **The result is the same in every combination of the options.** The test replays the kernel with per-owner stores and gets `2*A + 1` every time.
 
 ## What is missing, exactly
 
@@ -59,7 +59,9 @@ Nothing blocks this demo. Three concepts are absent, and each would matter for t
 
 Also not addressed: replication, uneven cuts, more than one PE per worker, compute maps over a different iteration shape than the data, and any cost beyond hop count.
 
-## Smallest explorer extension (proposal, not built)
+## Smallest explorer extension (proposal)
+
+**Since built** as its own tab, **Data · compute · placement** (`../explorer.html#maps`), and extended to the stencil; see `STENCIL_EXPERIMENT.md`. The original proposal follows.
 
 Add the compute mapping to the existing **Spatial layout (AIR)** tab. It reuses that tab's `compute(cfg)`, `grid(...)` drawer, `STEPS` list and click selection.
 

@@ -111,6 +111,9 @@ These are **helpers in `docs/unified_layout/`, not library APIs.** They use only
 | `build`, `module_text`, `variants` | `phase1_kernel.py` | Layout-driven AIR kernel for `C = 2*A + 1`; identity and permuted placements |
 | `gen_artifacts.py` | `docs/unified_layout/` | Embeds the generated AIR excerpts into `docs/explorer.html` |
 | **Spatial layout (AIR)** tab | `docs/explorer.html` | Step-by-step examples: PE array, herds, segments, placement, data, full AIR |
+| `views`, `report`, `plan_join` | `three_maps.py` | Data, compute and placement as three `bind`s over one worker grid; local / remote reads |
+| `OFFSETS`, `report`, `plan_report`, `run` | `stencil.py` | 5-point stencil: the access pattern as offsets, communication from `plan` with shifted boxes |
+| **Data · compute · placement** tab | `docs/explorer.html` | The three mappings and their composition, elementwise and stencil |
 
 ### 9. Everything else in the repository
 
