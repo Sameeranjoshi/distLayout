@@ -25,6 +25,7 @@ Everything is importable from `distlayout`, except the `backends` and `viz` modu
 | `Block(axis, parts)` | `decomposition` | Cut one axis into equal pieces; an indivisible cut is an error |
 | `UnevenBlock(axis, parts=\|sizes=, policy=)` | `decomposition` | Cut one axis into unequal pieces; `policy` is `'balanced'` or `'tail'` |
 | `Decomposition(*rules)` | `decomposition` | The cuts of all axes together; knows nothing about processors |
+| `AxisRule` | `decomposition` | The base of `Block` and `UnevenBlock`: cuts one axis into contiguous, ordered parts |
 
 ### 2. Mapping: which PE holds each piece
 
@@ -53,6 +54,8 @@ Everything is importable from `distlayout`, except the `backends` and `viz` modu
 | Index conversion | `local_index`, `global_index`, `source_region` |
 | Plans and checks | `plan(pe, request)`, `validate()`, `table()`, `to_attr()` |
 
+`plan` returns a `MaterializationPlan` (a PE, a requested `Box`, and a tuple of `Transfer`s: what moves where).
+
 ### 4. Layout recipes
 
 | Name | Module | Meaning |
@@ -68,6 +71,7 @@ Everything is importable from `distlayout`, except the `backends` and `viz` modu
 | `Layout(cut, map, level=, inner=, overrides=)` | `tree` | One level of the hierarchy; `inner` is the next level |
 | `bind_tree(source, layout)` | `tree` | Returns a `TreeView` |
 | `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_index`, `global_index`, `classes`, `fit`, `flatten`, `validate` |
+| `Fit` | `tree` | One memory level: the fullest memory on it, and what it would take to fit (from `TreeView.fit`) |
 
 ### 6. Irregular partitions (category 3)
 
@@ -76,17 +80,51 @@ Everything is importable from `distlayout`, except the `backends` and `viz` modu
 | `owner_array(owner)` | `irregular` | One owner per id, as a `Decomposition` + `TableMap` |
 | `block_partition`, `random_partition`, `bfs_partition`, `renumber` | `irregular` | Make or reorder an owner array |
 | `CSRPattern`, `grid_graph` | `irregular` | A sparse pattern, and a 5-point stencil mesh |
-| `inspect`, `exchange`, `spmv` | `irregular` | Ghost schedule, ghost exchange, distributed `y = A @ x` |
+| `inspect`, `GhostSchedule` | `irregular` | Ghost sets and import/export lists per PE (`GhostSchedule` is `{pe: GhostPlan}` plus totals) |
+| `exchange`, `spmv` | `irregular` | Deliver ghosts along the export lists; distributed `y = A @ x` |
 | `scatter`, `gather`, `rectangle_fetch` | `irregular` | Move a global vector to PEs and back; fetch rectangles for a row band |
 
-### 7. Backends and tools
+### 7. AIR backend and tools
 
 | Name | Module | Meaning |
 |---|---|---|
-| `herd_space`, `alloc_local`, `load_local`, `store_local` | `backends.air` | Herd shape, plus local buffer, load and store through the layout |
+| `herd_space`, `alloc_local`, `load_local`, `store_local`, `local_shape` | `backends.air` | Herd shape, local buffer, and load / store through the layout |
 | `offsets`, `slice_key`, `local_region` | `backends.air` | The windows a PE reads or writes |
+| `for_each_pe`, `for_each_piece`, `for_each_region`, `schedule` | `backends.air` | Per-PE, per-piece and per-region loop nests for emission |
+| `halo_load`, `store_owned`, `region_shape`, `size_classes` | `backends.air` | Uneven layouts and halos: one static branch per size class |
+| `ghost_load`, `gather_runs`, `ghost_footprint`, `ghost_gather_kernel` | `backends.air` | Ghost gathers from the inspector's schedule |
+| `copy_kernel` | `backends.air` | A complete `air.api` launch that scatters through the layout and gathers back |
 | `solve` | `backends.schedule` | Invert an owner map into a closed form for "which pieces does PE x hold" |
 | `render_explorer`, `to_spec` | `viz` | Build the interactive explorer page |
+
+### 8. Spatial layout: place segments and herds on PEs
+
+These are **helpers in `docs/unified_layout/`, not library APIs.** They use only the calls above: the physical PE array is bound as a "tensor", and segments and herds are a two-level layout tree.
+
+| Name | File | Meaning |
+|---|---|---|
+| `spatial_tree(array, seg, herd, seg_map, herd_map)` | `spatial_proto.py` | Segment → herd tree over a PE array; the maps place logical pieces on physical slots |
+| `placement_table(tree)` | `spatial_proto.py` | Per (segment, herd): ranks, physical origin, footprint |
+| `air_placement(tree)` | `spatial_proto.py` | The `x_loc` / `y_loc` numbers AIR's placement attributes need |
+| `herd_body_inverse(tree)` | `spatial_proto.py` | Closed-form inverse for a herd body, from `solve` |
+| `linear(grid, coord)` | `spatial_proto.py` | Row-major rank of a grid coordinate (**proposed**: `Grid` has no such method) |
+| `build`, `module_text`, `variants` | `phase1_kernel.py` | Layout-driven AIR kernel for `C = 2*A + 1`; identity and permuted placements |
+| `gen_artifacts.py` | `docs/unified_layout/` | Embeds the generated AIR excerpts into `docs/explorer.html` |
+| **Spatial layout (AIR)** tab | `docs/explorer.html` | Step-by-step examples: PE array, herds, segments, placement, data, full AIR |
+
+### 9. Everything else in the repository
+
+| Path | Meaning |
+|---|---|
+| `examples/demo.py` | The five design cases, printed (no AIR needed) |
+| `examples/eltwise_add_with_l2_dist.py` | Upstream `eltwise_add_with_l2` with the layout supplying every L2↔L1 window |
+| `examples/gallery.py` | Renders `docs/explorer.html` |
+| `tests/` | Unit tests per layer, random-layout combination tests, and real-AIR tests (skipped without AIR) |
+| `docs/unified_layout/` | Spatial investigation: `REPORT.md`, `EXPLORER.md`, tests, emitted `mlir/`, exploratory scripts |
+| `docs/FEATURES.md` | The feature list, kept current with each feature |
+| `docs/NESTED_LAYOUTS.md`, `docs/Machine_Learning_Layouts.md` | Prior-art studies |
+| `docs/RESEARCH_ROADMAP.md` | Research vision and experimental roadmap |
+| `HANDOFF.md` | Handoff notes and next tasks |
 
 Semantics that v0 enforces:
 - **One primary owner per element.** Replicas hold copies, and `owned_region` is `None` on a replica.
