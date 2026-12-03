@@ -56,7 +56,7 @@ def _have_playwright():
 def test_page_agrees_with_python(tmp_path):
     script = tmp_path / "run.js"
     script.write_text(SCRIPT)
-    r = subprocess.run(["node", str(script), str(HERE / "explorer.html"), json.dumps(CFGS)], capture_output=True, text=True, timeout=120)
+    r = subprocess.run(["node", str(script), str(HERE.parent / "explorer.html"), json.dumps(CFGS)], capture_output=True, text=True, timeout=120)
     assert r.returncode == 0, r.stderr
     res = json.loads(r.stdout)
     assert res["errs"] == []
@@ -78,7 +78,7 @@ def test_page_agrees_with_python(tmp_path):
 def test_artifacts_match_the_emitted_modules():
     """The embedded AIR excerpts carry the same herd pins as mlir/ (built by phase1_kernel.py)."""
     import re
-    html = (HERE / "explorer.html").read_text()
+    html = (HERE.parent / "explorer.html").read_text()
     pins = {k: tuple(map(int, re.search(r"x_loc = (\d+) : i64, y_loc = (\d+)", v).groups()))
             for k, v in json.loads(re.search(r"const ARTIFACTS = (\{.*?\}); /\*END", html, re.S).group(1)).items()}
     assert pins == {"id|id": (0, 0), "revx|id": (6, 0), "id|rotx": (4, 0), "revx|rotx": (10, 0)}

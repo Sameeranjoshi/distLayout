@@ -1,6 +1,6 @@
 # Spatial layout explorer
 
-`explorer.html` is the **Spatial layout (AIR)** tab of `../explorer.html`. That tab loads this page in a frame, and the page also opens on its own. The original **Data layout** tab is unchanged.
+The spatial explorer is the **Spatial layout (AIR)** tab of `../explorer.html`, written inline in that file (no frame), so it works on any host. `explorer.html` in this folder only redirects to that tab. The original **Data layout** tab is unchanged.
 
 Program: `C[i, j] = 2 * A[i, j] + 1`, one element per PE (the Phase 1 kernel). Three views: ① data, ② logical (segments × herds), ③ physical PEs. Colour stands for logical identity and the number is the global herd rank. Clicking a herd highlights it in all three views. Changing the placement moves only view ③.
 
