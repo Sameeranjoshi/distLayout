@@ -14,16 +14,79 @@ DistributedView + herd coordinates     --air -->  air.alloc / air.ops.load / sto
 
 ## v0 vocabulary
 
-| Module | Contents |
+Everything is importable from `distlayout`, except the `backends` and `viz` modules. The names are grouped by what they do.
+
+### 1. Index spaces and cuts: what the pieces are
+
+| Name | Module | Meaning |
+|---|---|---|
+| `Box` | `region` | A half-open hyper-rectangle (`intersect`, `contains`, `shift`, `indices`) |
+| `IndexSet` | `region` | A set of ids as sorted runs (`union`, `intersect`, `difference`) |
+| `Block(axis, parts)` | `decomposition` | Cut one axis into equal pieces; an indivisible cut is an error |
+| `UnevenBlock(axis, parts=\|sizes=, policy=)` | `decomposition` | Cut one axis into unequal pieces; `policy` is `'balanced'` or `'tail'` |
+| `Decomposition(*rules)` | `decomposition` | The cuts of all axes together; knows nothing about processors |
+
+### 2. Mapping: which PE holds each piece
+
+| Name | Module | Meaning |
+|---|---|---|
+| `Grid(shape)` | `mapping` | A logical PE grid |
+| `Map(grid, {component: grid_axis}, replicate=[axes])` | `mapping` | Piece coordinate to grid axis |
+| `OwnerMap(grid, {axis: "expr"})` | `mapping` | Piece to PE as a quasi-affine expression, e.g. `"(t0 + t1) mod 4"` |
+| `TableMap(grid, table)` | `mapping` | Piece to PE from an explicit table (one piece coordinate) |
+| `Replicate(grid)` | `mapping` | Every PE holds the whole thing |
+| `parse`, `t` | `expr` | Build or read expressions over piece coordinates `t0, t1, ...` |
+
+### 3. Binding: attach a layout to existing data
+
+| Name | Module | Meaning |
+|---|---|---|
+| `DataSource(handle, global_shape, origin=, extent=)` | `view` | The existing buffer or tensor; no copy |
+| `bind(source, decomposition, map)` | `view` | Returns a `DistributedView`; metadata only |
+
+`DistributedView` queries:
+
+| Group | Methods |
 |---|---|
-| `region` | `Box`: half-open hyper-rectangle with `intersect`, `contains`, `shift`, `indices` |
-| `decomposition` | `Block(axis, parts)`, `UnevenBlock(axis, parts= \| sizes=, policy='balanced'\|'tail')`, `Decomposition(*rules)` |
-| `mapping` | `Grid(shape)`, `Map(grid, {component: grid_axis}, replicate=[axes])`, `Replicate(grid)` |
-| `view` | `DataSource(handle, global_shape, origin=, extent=)`, `bind(...)` → `DistributedView` |
-| `DistributedView` | `primary_owner`, `holders`, `held_region`, `owned_region`, `local_shape`, `max_local_shape`, `local_index`, `global_index`, `is_local`, `source_region`, `plan(pe, request)`, `validate()`, `table()`, `to_attr()` |
-| `layouts` | `cyclic`, `block_cyclic`, `skew`, `nest`, `refine` |
-| `tree` | `Layout(cut, map, level=, inner=, overrides=)`, `bind_tree(...)` → `TreeView` (`primary_owner`, `holders`, `local_index`, `classes`, `fit`, `flatten`) |
-| `backends.air` | `offsets`, `slice_key`, `local_region`, `alloc_local`, `load_local`, `store_local`, `herd_space` |
+| Who owns | `primary_owner`, `holders`, `is_local` |
+| What they hold | `held_region`, `owned_region`, `local_shape`, `max_local_shape` |
+| Index conversion | `local_index`, `global_index`, `source_region` |
+| Plans and checks | `plan(pe, request)`, `validate()`, `table()`, `to_attr()` |
+
+### 4. Layout recipes
+
+| Name | Module | Meaning |
+|---|---|---|
+| `cyclic`, `block_cyclic`, `skew` | `layouts` | Ready-made cut + owner map pairs |
+| `nest` | `layouts` | Put one layout inside every piece of another |
+| `refine` | `layouts` | Split one grid axis into two |
+
+### 5. Hierarchies: a layout inside each piece
+
+| Name | Module | Meaning |
+|---|---|---|
+| `Layout(cut, map, level=, inner=, overrides=)` | `tree` | One level of the hierarchy; `inner` is the next level |
+| `bind_tree(source, layout)` | `tree` | Returns a `TreeView` |
+| `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_index`, `global_index`, `classes`, `fit`, `flatten`, `validate` |
+
+### 6. Irregular partitions (category 3)
+
+| Name | Module | Meaning |
+|---|---|---|
+| `owner_array(owner)` | `irregular` | One owner per id, as a `Decomposition` + `TableMap` |
+| `block_partition`, `random_partition`, `bfs_partition`, `renumber` | `irregular` | Make or reorder an owner array |
+| `CSRPattern`, `grid_graph` | `irregular` | A sparse pattern, and a 5-point stencil mesh |
+| `inspect`, `exchange`, `spmv` | `irregular` | Ghost schedule, ghost exchange, distributed `y = A @ x` |
+| `scatter`, `gather`, `rectangle_fetch` | `irregular` | Move a global vector to PEs and back; fetch rectangles for a row band |
+
+### 7. Backends and tools
+
+| Name | Module | Meaning |
+|---|---|---|
+| `herd_space`, `alloc_local`, `load_local`, `store_local` | `backends.air` | Herd shape, plus local buffer, load and store through the layout |
+| `offsets`, `slice_key`, `local_region` | `backends.air` | The windows a PE reads or writes |
+| `solve` | `backends.schedule` | Invert an owner map into a closed form for "which pieces does PE x hold" |
+| `render_explorer`, `to_spec` | `viz` | Build the interactive explorer page |
 
 Semantics that v0 enforces:
 - **One primary owner per element.** Replicas hold copies, and `owned_region` is `None` on a replica.
