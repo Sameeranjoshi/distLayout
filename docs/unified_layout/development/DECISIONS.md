@@ -19,6 +19,17 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D13 | direction agreed | Preserve existing advanced support and backwards compatibility; avoid speculative generalization. |
 | D14 | direction agreed | Access relation is program semantics, separate from placement. Reuse communication planning. |
 | D15 | direction agreed (2026-12-04; was proposed, see entry below) | Documentation-first scaffold, code placement after source review; per-stage task activation. |
+| D16 | direction agreed (2026-12-04, milestone 01) | A generic domain is an integer coordinate space. `DataSource` keeps data-specific responsibilities (handle, storage window). Reuse `Box`, `Grid` and existing infrastructure; add only the smallest compatible representation the code justifies. |
+| D17 | direction agreed (2026-12-04, 01) | Geometric equality, shape compatibility and semantic identity are distinct. Anonymous domains are allowed. Named or explicitly identified domains never become interchangeable on shape alone. Endpoint compatibility mechanics are 02's. |
+| D18 | direction agreed (2026-12-04, 01) | Domains are zero-based initially. Nonzero origins and translations relative to a parent stay expressible for hierarchy and spatial placement, and are not tied to `DataSource` storage windows. |
+| D19 | direction agreed (2026-12-04, 01) | `Grid` is conceptually a structured coordinate domain, for logical worker grids and physical resource grids alike. Axis names are metadata and never determine enumeration or placement. A common interface is preferred to forced inheritance. |
+| D20 | direction agreed (2026-12-04, 01) | `Decomposition` exposes piece identity, region, global-to-local and local-to-global queries itself, in existing vocabulary. Stack slots and owner-local storage offsets stay on bound views. |
+| D21 | direction agreed (2026-12-04, 01) | Partitioning rules have explicit coverage and non-overlap contracts, verified for supported cases, without a general verification framework. Verified, invalid and unverified are distinguished where necessary. |
+| D22 | direction agreed (2026-12-04, 01) | Empty pieces are allowed in the generic representation; data, compute and resource roles may impose their own legality rules. |
+| D23 | direction agreed (2026-12-04, 01) | Common linearization and delinearization: `Grid` methods backed by reusable functions, explicit axis order with C/F shorthand, today's default preserved, the same infrastructure for linear partition ids. |
+| D24 | direction agreed (2026-12-04, 01) | Logical workers and physical PEs are distinct terms; segment and herd are AIR-specific interpretations. Existing public APIs stay compatible. |
+| D25 | direction agreed (2026-12-04, 01) | Milestone 01 API approved with the review's modifications: `Domain`, `linearize` / `delinearize`, `Grid` enumeration methods, piece-local queries and `partition_domain`, the coverage contract; maps, binding, AIR and the explorer untouched. See the D25 entry. |
+| D26 | implemented (2026-12-04, 01) | Milestone 01 accepted: decisions 1–14 confirmed; private enumeration copies and the coverage contract accepted; the per-piece `bounds` cost deferred as a documented improvement. See the D26 entry. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -77,3 +88,46 @@ Mapping from earlier question lists:
 - **Approval:** user request of 2026-12-04. **Evidence:** the installation commit; [`INSTALLATION_REPORT.md`](INSTALLATION_REPORT.md).
 - **Supersedes:** D15 "proposed".
 
+
+### 2026-12-04 — D16–D24: milestone 01 design direction (principles agreed, API proposed)
+
+- **Decision:** the user's preferred direction for domains, identity, bounds, grids, piece-local queries, coverage, empty pieces, enumeration and terminology is agreed as principles D16–D24. It narrows O01, O14 and the enumeration part of O16; those stay open until the API is approved and implemented.
+- **Alternatives considered:** a new `Domain` type, a generalised `DataSource`, `Box` with identity metadata (design discussion of the same date); `Grid` as the generic domain.
+- **Rationale:** source findings recorded in [`01_domains_decomposition/TODO.md`](01_domains_decomposition/TODO.md), "Notes and evidence": `DataSource` equality and hashing fail with real handles; `Box` equality is shared by every piece and transfer; `Grid` refuses zero extents and rank 0; four row-major enumeration copies exist; coverage is unchecked for custom axis rules.
+- **Proposed, not approved:** the public API in the TODO (`linearize`, `delinearize`, a small `Domain` value, `Grid.linearize` / `delinearize` / `coords(order)`, `Decomposition.local_index` / `global_index` / `partition_domain`, a coverage contract in `AxisRule.check`) and its eleven open implementation choices.
+- **Conflicts found with existing semantics:** `Grid` equality includes axis names (kept for compatibility); the library's `pe` parameter names mean a logical point (kept; vocabulary fixed in documentation); `Decomposition.local_index` would share a name with `DistributedView.local_index`, which adds a slot for stacked pieces; linear partition ids cannot reach `TableMap` before 02.
+- **Implications:** additive only (O21); no change to `DataSource`, `bind`, maps, AIR or the explorer in 01.
+- **Approval:** principles by the user, 2026-12-04; API review pending. **Evidence:** this entry and the TODO notes; no commit yet.
+- **Supersedes:** nothing.
+
+### 2026-12-04 — D25: milestone 01 API approved (review decisions 1–14)
+
+- **Decision:** the proposed milestone 01 API is approved, with the review's modifications. Decisions 1–14 of the review, each accepted:
+  1. Function names `linearize` / `delinearize` (not `rank`, which means dimensionality).
+  2. `order` is `"C"` (last axis fastest, the default), `"F"` (first axis fastest) or a permutation of axes from slowest to fastest; axis names are not orders. Arguments are validated: a bad order or shape is a `ValueError`, a coordinate or linear index outside the shape an `IndexError`.
+  3. `Domain` is a minimal immutable value in `region.py` with `shape` and `name` only (no axis names, no origin).
+  4. `Domain` allows rank 0 (one point, `()`, linear index 0) and zero extents (no points; every coordinate and linear index is out of range). Both behaviours are stated in the docstrings and tested.
+  5. `Decomposition.local_index` returns the offset inside the piece only; the piece comes from `partition_of`.
+  6. `Decomposition.partition_domain(shape)` returns an anonymous `Domain(num_parts(shape))`; naming it is 02's question.
+  7. `Decomposition` methods keep taking a shape, not a `Domain`.
+  8. No verified / invalid / unverified result type; `check` raises when invalid. Documentation states exactly what is verified.
+  9. `DataSource.domain` deferred to 03; a domain name on `Grid` deferred to 02.
+  10. `Grid` equality (with axis names) and the `pe` parameter names are unchanged; the worker / PE vocabulary goes into documentation.
+  11. The quadratic cost of `UnevenBlock.check` is fixed in `check`; the per-piece `bounds` cost is a separate item.
+  12. Resolutions A–F of the conflicts (entry D16–D24) are accepted.
+  13. Scope: as proposed, plus the review's clarifications below.
+  14. Implement now; stop after milestone 01 for review.
+- **Review clarifications:** preserve `Grid` and `DataSource` semantics; improve `AxisRule` coverage checks without overstating what is verified for arbitrary custom rules; interior `part_of` consistency is a documented contract of custom rules, not a verified property; do not modify maps, binding, AIR emission or the explorer.
+- **Consequence of "do not modify maps or binding":** the private enumeration copies in `mapping.py` (`_unlinear`, `TableMap.linear`) and `view.py` (`_rowmajor`, `_unrowmajor`) stay. Tests pin them to the public functions; replacing them belongs to the milestones that own those modules (02, 03).
+- **Alternatives:** recorded in the D16–D24 entry and the TODO notes.
+- **Approval:** the user, 2026-12-04 ("Milestone 01 design is approved, subject to the modifications and clarifications in this review"). **Evidence:** the milestone 01 implementation record in `01_domains_decomposition/TODO.md`, `tests/test_domains.py`, and the milestone 01 commit.
+- **Supersedes:** the "proposed" status of the API in the D16–D24 entry. O01 (domain identity and the `DataSource` relationship, for 01's part), O14 (vocabulary) and the enumeration part of O16 are resolved by D16–D25.
+
+### 2026-12-04 — D26: milestone 01 accepted
+
+- **Decision:** milestone 01 is complete. Review decisions 1–14 (D25) are confirmed as recorded.
+- **Accepted as built:** the private enumeration copies (`mapping._unlinear`, `TableMap.linear`, `view._rowmajor`, `view._unrowmajor`) stay, pinned to `linearize` / `delinearize` by tests, until milestones 02 and 03 own those modules; the coverage verification contract of `AxisRule.check`.
+- **Deferred:** the O(parts) cost of each `UnevenBlock.bounds` call, which makes building a view over k uneven parts O(k²). Kept as a documented future improvement (`docs/FEATURES.md` §1, `STATUS.md` residual items); not scheduled.
+- **Resolved:** O01 (milestone 01 part: domain identity; the `DataSource` link is 03's), O14 (vocabulary), O16 (enumeration order; hierarchy and herd coordinates remain with 04 and 08).
+- **Approval:** the user, 2026-12-04 ("Milestone 01 is accepted. All recorded decisions 1–14 are confirmed."). **Evidence:** the milestone 01 commit.
+- **Supersedes:** the "awaiting review" status of D25.

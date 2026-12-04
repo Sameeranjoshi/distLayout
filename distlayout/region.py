@@ -1,4 +1,9 @@
-"""Rectangular regions of a logical index space.
+"""Logical index spaces and rectangular regions of them.
+
+A :class:`Domain` is an integer coordinate space ``[0, shape)`` with an
+optional name: a tensor's index space, an iteration space, a grid of workers or
+of physical PEs. :func:`linearize` and :func:`delinearize` number its points in
+an explicit order.
 
 A :class:`Box` is a half-open hyper-rectangle ``[offset, offset + size)``. It is
 the only region kind in v0: every block, uneven-block and replicated layout
@@ -8,11 +13,13 @@ and will implement the same small interface.
 
 from __future__ import annotations
 
+import operator
 from dataclasses import dataclass
 from itertools import product
-from typing import Iterator, List, Optional, Sequence, Tuple
+from typing import Iterator, List, Optional, Sequence, Tuple, Union
 
 Index = Tuple[int, ...]
+Order = Union[str, Sequence[int]]
 
 
 def as_index(index: int | Sequence[int]) -> Index:
@@ -20,6 +27,111 @@ def as_index(index: int | Sequence[int]) -> Index:
     if isinstance(index, int):
         return (index,)
     return tuple(int(i) for i in index)
+
+
+# -- enumeration ------------------------------------------------------------------
+
+def _ints(value: int | Sequence[int], what: str) -> Index:
+    """Like :func:`as_index`, but refuses non-integers instead of truncating them."""
+    try:
+        if isinstance(value, int):
+            return (operator.index(value),)
+        return tuple(operator.index(v) for v in value)
+    except TypeError:
+        raise TypeError(f"{what} must be integers, got {value!r}") from None
+
+
+def _shape(shape: int | Sequence[int]) -> Index:
+    shape = _ints(shape, "a shape")
+    if any(s < 0 for s in shape):
+        raise ValueError(f"shape {shape} has a negative extent")
+    return shape
+
+
+def _volume(shape: Index) -> int:
+    n = 1
+    for s in shape:
+        n *= s
+    return n
+
+
+def _axes(order: Order, rank: int) -> Index:
+    """The axes from slowest to fastest."""
+    if isinstance(order, str):
+        if order == "C":
+            return tuple(range(rank))
+        if order == "F":
+            return tuple(range(rank - 1, -1, -1))
+        raise ValueError(f"unknown order {order!r}; use 'C', 'F' or a permutation of the axes")
+    axes = _ints(order, "an axis order")
+    if sorted(axes) != list(range(rank)):
+        raise ValueError(f"order {axes} is not a permutation of the {rank} axes")
+    return axes
+
+
+def linearize(coord: int | Sequence[int], shape: int | Sequence[int], order: Order = "C") -> int:
+    """The position of ``coord`` when the points of ``shape`` are numbered in ``order``.
+
+    ``order`` lists the axes from slowest to fastest, as loops are nested:
+    ``"C"`` is ``(0, 1, ..., n-1)``, the last axis fastest (the order of
+    :meth:`Grid.coords` and of ``Decomposition.partitions``); ``"F"`` is the
+    reverse, the first axis fastest. ``linearize((1, 1), (2, 3))`` is 4;
+    with ``order="F"`` it is 3.
+
+    Rank 0: the one point ``()`` is 0. A shape with a zero extent has no
+    points, so every coordinate is outside it. Raises ``ValueError`` for a bad
+    shape, order or coordinate rank, ``IndexError`` for a coordinate outside
+    the shape, ``TypeError`` for non-integers.
+    """
+    shape = _shape(shape)
+    coord = _ints(coord, "a coordinate")
+    axes = _axes(order, len(shape))
+    if len(coord) != len(shape):
+        raise ValueError(f"coordinate {coord} has rank {len(coord)}, shape {shape} has rank {len(shape)}")
+    if not all(0 <= c < s for c, s in zip(coord, shape)):
+        raise IndexError(f"coordinate {coord} outside shape {shape}")
+    k = 0
+    for a in axes:
+        k = k * shape[a] + coord[a]
+    return k
+
+
+def delinearize(k: int, shape: int | Sequence[int], order: Order = "C") -> Index:
+    """The inverse of :func:`linearize`: the coordinate numbered ``k``.
+
+    Raises ``IndexError`` unless ``0 <= k < size`` (so always, for a shape with
+    a zero extent; rank 0 has the single index 0).
+    """
+    shape = _shape(shape)
+    axes = _axes(order, len(shape))
+    try:
+        k = operator.index(k)
+    except TypeError:
+        raise TypeError(f"a linear index must be an integer, got {k!r}") from None
+    size = _volume(shape)
+    if not 0 <= k < size:
+        raise IndexError(f"linear index {k} outside [0, {size}) for shape {shape}")
+    out = [0] * len(shape)
+    for a in reversed(axes):
+        k, out[a] = divmod(k, shape[a])
+    return tuple(out)
+
+
+def _coords(shape: Index, order: Order = "C") -> Iterator[Index]:
+    """Every point of ``shape``, in ``order`` (the order of :func:`linearize`)."""
+    axes = _axes(order, len(shape))
+    if axes == tuple(range(len(shape))):
+        return product(*(range(s) for s in shape))
+    return _loops_in_axis_order(shape, axes)
+
+
+def _loops_in_axis_order(shape: Index, axes: Index) -> Iterator[Index]:
+    """Nested loops over ``axes`` (slowest first), yielding each point in its original axis order."""
+    for loop in product(*[range(shape[a]) for a in axes]):
+        point = [0] * len(shape)
+        for axis, value in zip(axes, loop):
+            point[axis] = value
+        yield tuple(point)
 
 
 @dataclass(frozen=True)
@@ -94,6 +206,80 @@ class Box:
 
     def __str__(self) -> str:
         return "[" + ", ".join(f"{a}:{b}" for a, b in zip(self.offset, self.stop)) + ")"
+
+
+@dataclass(frozen=True)
+class Domain:
+    """An integer coordinate space ``[0, shape)``, with an optional name.
+
+    A domain says which coordinates exist: a tensor's index space, an iteration
+    space, a grid of logical workers or of physical PEs. It holds no storage
+    (that is :class:`~distlayout.view.DataSource`) and no cut or placement.
+
+    Three relations are kept apart:
+
+    * geometric equality, ``a.box == b.box``: the same coordinates;
+    * shape compatibility, ``a.shape == b.shape``; a decomposition applies to a
+      domain when ``decomposition.check(a.shape)`` passes;
+    * identity, ``a == b``: the same shape and the same name. Anonymous domains
+      (``name=None``) are equal when their shapes are; a named domain never
+      equals one with another name, or with none, whatever the shapes.
+
+    Rank 0: ``Domain(())`` has one point, ``()``, numbered 0. Zero extents:
+    ``Domain((3, 0))`` has no points; every coordinate and linear index is
+    outside it.
+    """
+
+    shape: Index
+    name: Optional[str] = None
+
+    def __init__(self, shape: int | Sequence[int], name: Optional[str] = None) -> None:
+        shape = _shape(shape)
+        if name is not None:
+            if not isinstance(name, str):
+                raise TypeError(f"a domain name is a string or None, got {name!r}")
+            if not name:
+                raise ValueError("a domain name cannot be empty; use None for an anonymous domain")
+        object.__setattr__(self, "shape", shape)
+        object.__setattr__(self, "name", name)
+
+    @property
+    def rank(self) -> int:
+        """The number of axes (dimensionality)."""
+        return len(self.shape)
+
+    @property
+    def size(self) -> int:
+        """The number of points."""
+        return _volume(self.shape)
+
+    @property
+    def box(self) -> Box:
+        return Box.full(self.shape)
+
+    def contains(self, coord: int | Sequence[int]) -> bool:
+        """Raises ``ValueError`` on a rank mismatch, as :meth:`Box.contains`."""
+        return self.box.contains(_ints(coord, "a coordinate"))
+
+    def check(self, coord: int | Sequence[int]) -> Index:
+        """``coord`` as a tuple; ``IndexError`` unless it is a point of this domain, as ``Grid.check``."""
+        coord = _ints(coord, "a coordinate")
+        if len(coord) != self.rank or not self.box.contains(coord):
+            raise IndexError(f"coordinate {coord} outside {self!r}")
+        return coord
+
+    def coords(self, order: Order = "C") -> Iterator[Index]:
+        return _coords(self.shape, order)
+
+    def linearize(self, coord: int | Sequence[int], order: Order = "C") -> int:
+        return linearize(coord, self.shape, order)
+
+    def delinearize(self, k: int, order: Order = "C") -> Index:
+        return delinearize(k, self.shape, order)
+
+    def __repr__(self) -> str:
+        name = f", name={self.name!r}" if self.name is not None else ""
+        return f"Domain({self.shape}{name})"
 
 
 class IndexSet:

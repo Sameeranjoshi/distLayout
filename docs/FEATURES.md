@@ -17,6 +17,12 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Partial source (a buffer holding one window of the tensor) | ✅ | — | ⚠️ inside the window only |
 | Cuts that fall only on a granularity (`granularity=128`) | ❌ | ❌ | ❌ |
 | 3-D PE grids | ✅ | ✅ | ❌ `air.api` herds are 1-D / 2-D |
+| Domains (`Domain(shape, name)`): identity by shape and name, rank 0, empty extents | ✅ | — | — |
+| Piece-local coordinates and linear piece ids from a decomposition alone (`local_index`, `global_index`, `partition_domain`) | ✅ | — | — |
+| Explicit enumeration order (`linearize`, `delinearize`, `Grid.coords(order)`: C, F, any axis order) | ✅ | — | — |
+| Coverage check of axis rules: built-in rules verified by construction; custom rules' tiling verified, `part_of` checked at part boundaries only | ✅ | — | — |
+| Empty pieces (`Block` on extent 0, `"tail"`, `sizes` with zeros) | ✅ | ⚠️ not tested | ⚠️ not tested |
+| Binding many uneven parts in linear time (each `UnevenBlock.bounds` is O(parts), so a view over k parts costs O(k²)) | ❌ | — | — |
 
 ## 2. Affine owner maps
 

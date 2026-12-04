@@ -24,7 +24,7 @@ from dataclasses import dataclass
 from itertools import product
 from typing import Any, Dict, Iterator, Mapping as TMapping, Optional, Sequence, Tuple, TYPE_CHECKING
 
-from .region import Index, as_index
+from .region import Index, Order, _coords, as_index, delinearize, linearize
 
 if TYPE_CHECKING:
     from .expr import Expr
@@ -57,8 +57,17 @@ class Grid:
             n *= s
         return n
 
-    def coords(self) -> Iterator[Coord]:
-        return product(*(range(s) for s in self.shape))
+    def coords(self, order: Order = "C") -> Iterator[Coord]:
+        """Every grid point, last axis fastest by default (see :func:`~distlayout.region.linearize`)."""
+        return _coords(self.shape, order)
+
+    def linearize(self, coord: Sequence[int], order: Order = "C") -> int:
+        """The position of grid point ``coord`` in :meth:`coords` order."""
+        return linearize(coord, self.shape, order)
+
+    def delinearize(self, k: int, order: Order = "C") -> Coord:
+        """The grid point at position ``k`` in :meth:`coords` order."""
+        return delinearize(k, self.shape, order)
 
     def check(self, pe: Sequence[int]) -> Coord:
         pe = as_index(pe)

@@ -13,7 +13,7 @@ from .irregular import (CSRPattern, GhostSchedule, bfs_partition, block_partitio
                         inspect, owner_array, random_partition, rectangle_fetch, renumber, scatter, spmv)
 from .layouts import block_cyclic, cyclic, nest, refine, skew
 from .mapping import Grid, Map, Mapping, OwnerMap, Replicate, TableMap
-from .region import Box, IndexSet
+from .region import Box, Domain, IndexSet, delinearize, linearize
 from .tree import Fit, Layout, TreeView, bind_tree
 from .view import DataSource, DistributedView, MaterializationPlan, Transfer, bind
 
@@ -25,6 +25,6 @@ __all__ = [
     "block_partition", "random_partition", "bfs_partition", "renumber", "grid_graph",
     "scatter", "gather", "exchange", "spmv", "rectangle_fetch",
     "Layout", "TreeView", "Fit", "bind_tree",
-    "Box", "IndexSet",
+    "Box", "IndexSet", "Domain", "linearize", "delinearize",
     "DataSource", "DistributedView", "MaterializationPlan", "Transfer", "bind",
 ]

@@ -66,8 +66,9 @@ Importable from `distlayout` and tested in `tests/` means library. Anything unde
 | Word | Meanings in this repository |
 |---|---|
 | placement | in the library, a `Map` sending each piece to one grid point; in the experiments, logical worker → physical PE |
-| PE | in the library, a **logical** grid point; in the spatial experiments, a physical tile (the logical one is a "worker" or herd) |
-| rank | `Grid.rank` / `Box.rank` are dimensionality; elsewhere an MPI rank or a linear id |
+| worker / PE | preferred terms: a **worker** is a logical grid point, a **PE** a physical tile. Existing library names (`pe` parameters, `Transfer.src_pe`, `MaterializationPlan.pe`) keep their historical meaning, a logical grid point; new APIs say `coord` or worker. Segment and herd are AIR interpretations |
+| domain | `Domain(shape, name)`: an integer coordinate space (data, iterations, workers or PEs); not storage, which is `DataSource` |
+| rank | `Grid.rank` / `Box.rank` / `Domain.rank` are dimensionality; elsewhere an MPI rank or a linear id (the library calls that a linear index: `linearize`) |
 | level | `Layout.level` names a memory (`"L2"`, `"L1"`); the experiments put `"segment"` / `"herd"` there |
 | storage vs compute layout | one tensor redistributed between two layouts (not implemented); this is not compute assignment |
 | herd coordinate | an element offset in `backends/air.py`; a PE index in the Phase 1 experiment |

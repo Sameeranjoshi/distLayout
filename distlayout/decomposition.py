@@ -8,6 +8,14 @@ tensor axis into contiguous parts; axes without a rule stay whole. A partition
 is identified by a tuple with one part index per rule, in rule order, so a
 ``Decomposition(Block(0, 2), Block(1, 2))`` of a 16x32 tensor has partitions
 ``(0, 0) .. (1, 1)``.
+
+The queries need only the domain's shape, never a mapping: which piece holds an
+element (:meth:`~Decomposition.partition_of`), a piece's region, piece-local
+coordinates (:meth:`~Decomposition.local_index`,
+:meth:`~Decomposition.global_index`) and the partition ids as a domain of their
+own (:meth:`~Decomposition.partition_domain`). Because every rule tiles its
+axis, the pieces cover the domain without overlap; :meth:`Decomposition.check`
+verifies the rules (see :meth:`AxisRule.check` for exactly what).
 """
 
 from __future__ import annotations
@@ -17,13 +25,23 @@ from dataclasses import dataclass, field
 from itertools import product
 from typing import Iterator, Optional, Sequence, Tuple
 
-from .region import Box, Index, as_index
+from .region import Box, Domain, Index, as_index
 
 PartitionId = Tuple[int, ...]
 
 
 class AxisRule(ABC):
-    """Cuts one tensor axis into ``num_parts`` contiguous, ordered parts."""
+    """Cuts one tensor axis into ``num_parts`` contiguous, ordered parts.
+
+    The contract, for an axis of length ``n`` with parts ``0 .. k-1``:
+
+    * ``k >= 1`` and ``bounds(p, n) = [s_p, e_p)`` with ``s_0 = 0``,
+      ``e_p = s_{p+1}``, ``e_{k-1} = n`` and ``e_p >= s_p``: the parts tile the
+      axis in order, without gaps or overlap. Empty parts are allowed.
+    * ``part_of(i, n)`` is the part whose bounds contain ``i``. The default
+      derives it from ``bounds``; a subclass that overrides it with a closed form
+      must keep the two consistent at every element.
+    """
 
     axis: int
 
@@ -49,10 +67,41 @@ class AxisRule(ABC):
         return len(set(self.sizes(extent))) == 1
 
     def check(self, extent: int) -> None:
-        """Raise if this rule cannot cut an axis of this length."""
-        self.num_parts(extent)
-        for p in range(self.num_parts(extent)):
-            self.bounds(p, extent)
+        """Raise ``ValueError`` unless this rule's parts tile an axis of length ``extent``.
+
+        What is verified, from ``bounds``: at least one part; the parts are in
+        order, start at 0, end at ``extent``, never overlap, leave no gap and
+        have non-negative lengths. If ``part_of`` is overridden, it is checked
+        at the first and last element of every non-empty part only: agreement
+        inside a part is the subclass's contract, not verified here
+        (``DistributedView.validate`` checks every element). ``Block`` and
+        ``UnevenBlock`` satisfy the whole contract by construction.
+        """
+        n = self.num_parts(extent)
+        if n < 1:
+            raise ValueError(f"{self!r} has {n} parts on an axis of extent {extent}; a rule needs at least one")
+        edge, parts = 0, []
+        for p in range(n):
+            start, stop = self.bounds(p, extent)
+            if start != edge:
+                prev = "the axis start" if p == 0 else f"part {p - 1} ends at {edge}"
+                kind = "an overlap" if start < edge else "a gap"
+                raise ValueError(f"{self!r}: part {p} starts at {start}, but {prev}: {kind}")
+            if stop < start:
+                raise ValueError(f"{self!r}: part {p} ends at {stop}, before it starts at {start}")
+            parts.append((start, stop))
+            edge = stop
+        if edge != extent:
+            raise ValueError(f"{self!r}: the parts end at {edge}, but the axis extent is {extent}")
+        if type(self).part_of is not AxisRule.part_of:
+            for p, (start, stop) in enumerate(parts):
+                if stop == start:          # an empty part has no element to test
+                    continue
+                for i in sorted({start, stop - 1}):
+                    got = self.part_of(i, extent)
+                    if got != p:
+                        raise ValueError(
+                            f"{self!r}: part_of({i}) = {got}, but the bounds put element {i} in part {p}")
 
 
 @dataclass(frozen=True)
@@ -90,6 +139,10 @@ class Block(AxisRule):
     def part_of(self, i: int, extent: int) -> int:
         _check_elem(i, extent)
         return i // self.block_size(extent)
+
+    def check(self, extent: int) -> None:
+        """Equal parts of ``extent // parts`` tile the axis when it divides; ``part_of`` is their closed form."""
+        self.block_size(extent)
 
 
 @dataclass(frozen=True)
@@ -159,6 +212,10 @@ class UnevenBlock(AxisRule):
         start = sum(s[:part])
         return start, start + s[part]
 
+    def check(self, extent: int) -> None:
+        """Non-negative sizes summing to ``extent`` tile the axis; computing them once keeps this O(parts)."""
+        self.sizes(extent)
+
     def __repr__(self) -> str:
         if self.sizes_ is not None:
             return f"UnevenBlock(axis={self.axis}, sizes={self.sizes_})"
@@ -210,6 +267,41 @@ class Decomposition:
     def is_uniform(self, shape: Sequence[int]) -> bool:
         shape = as_index(shape)
         return all(r.is_uniform(shape[r.axis]) for r in self.rules)
+
+    def local_index(self, index: Index, shape: Sequence[int]) -> Index:
+        """``index`` relative to the origin of the piece holding it (piece-local coordinates).
+
+        ``(5, 2)`` in 4x4 blocks of an 8x8 domain is ``(1, 2)`` in piece ``(1, 0)``
+        (see :meth:`partition_of`). This needs no mapping. A bound view's
+        ``local_index(index, pe)`` is a PE's storage coordinate instead: the same
+        when the PE holds one piece, with a slot in front when it holds several.
+        """
+        shape, index = as_index(shape), as_index(index)
+        origin = self.region(self.partition_of(index, shape), shape).offset
+        return tuple(i - o for i, o in zip(index, origin))
+
+    def global_index(self, pid: PartitionId, local: Index, shape: Sequence[int]) -> Index:
+        """The inverse of :meth:`local_index`: piece ``pid``'s point ``local`` in domain coordinates.
+
+        ``IndexError`` when ``local`` is outside the piece (always, for an empty piece).
+        """
+        shape, local = as_index(shape), as_index(local)
+        region = self.region(pid, shape)
+        if len(local) != len(shape):
+            raise ValueError(f"local index {local} has rank {len(local)}, the domain has rank {len(shape)}")
+        if not Box.full(region.size).contains(local):
+            raise IndexError(f"local index {local} outside piece {tuple(as_index(pid))} of size {region.size}")
+        return tuple(l + o for l, o in zip(local, region.offset))
+
+    def partition_domain(self, shape: Sequence[int]) -> Domain:
+        """The partition ids as an anonymous ``Domain(num_parts(shape))``, after :meth:`check`.
+
+        :meth:`partitions` enumerates it in ``"C"`` order, so
+        ``partition_domain(shape).linearize(pid)`` is the linear piece id. The
+        whole-domain ``Decomposition()`` has the rank-0 domain: one piece, ``()``.
+        """
+        self.check(shape)
+        return Domain(self.num_parts(shape))
 
     def __repr__(self) -> str:
         return "Decomposition(" + ", ".join(map(repr, self.rules)) + ")"

@@ -20,18 +20,32 @@ Everything is importable from `distlayout`, except the `backends` and `viz` modu
 
 | Name | Module | Meaning |
 |---|---|---|
+| `Domain(shape, name=None)` | `region` | An integer coordinate space `[0, shape)`: a tensor's indices, an iteration space, a grid of workers or PEs. Equal when shape and name are; rank 0 has one point, a zero extent none |
+| `linearize`, `delinearize` | `region` | Coordinate ↔ position in an explicit order: `"C"` (last axis fastest, the default), `"F"`, or any axis permutation |
 | `Box` | `region` | A half-open hyper-rectangle (`intersect`, `contains`, `shift`, `indices`) |
 | `IndexSet` | `region` | A set of ids as sorted runs (`union`, `intersect`, `difference`) |
 | `Block(axis, parts)` | `decomposition` | Cut one axis into equal pieces; an indivisible cut is an error |
 | `UnevenBlock(axis, parts=\|sizes=, policy=)` | `decomposition` | Cut one axis into unequal pieces; `policy` is `'balanced'` or `'tail'` |
-| `Decomposition(*rules)` | `decomposition` | The cuts of all axes together; knows nothing about processors |
-| `AxisRule` | `decomposition` | The base of `Block` and `UnevenBlock`: cuts one axis into contiguous, ordered parts |
+| `Decomposition(*rules)` | `decomposition` | The cuts of all axes together; knows nothing about processors. Queries: `partition_of`, `region`, `local_index` / `global_index` (piece-local coordinates), `partition_domain` (piece ids as a `Domain`) |
+| `AxisRule` | `decomposition` | The base of `Block` and `UnevenBlock`: cuts one axis into contiguous, ordered parts. `check` verifies that the parts tile the axis |
+
+A decomposition answers its queries from a shape alone, with no mapping (`examples/domains.py` prints three cuts):
+
+```python
+A = Domain((8, 8), name="A")
+d = Decomposition(Block(0, 2), Block(1, 2))         # 4x4 blocks
+d.partition_of((5, 2), A.shape)                     # (1, 0)
+d.local_index((5, 2), A.shape)                      # (1, 2): offset inside that piece
+d.global_index((1, 0), (1, 2), A.shape)             # (5, 2)
+d.partition_domain(A.shape).linearize((1, 0))       # 2, the linear piece id ("C" order)
+Grid((2, 3)).linearize((1, 1), order="F")           # 3
+```
 
 ### 2. Mapping: which PE holds each piece
 
 | Name | Module | Meaning |
 |---|---|---|
-| `Grid(shape)` | `mapping` | A logical PE grid |
+| `Grid(shape)` | `mapping` | A grid of logical workers (called PEs in parameter names); `coords(order)`, `linearize`, `delinearize` |
 | `Map(grid, {component: grid_axis}, replicate=[axes])` | `mapping` | Piece coordinate to grid axis |
 | `OwnerMap(grid, {axis: "expr"})` | `mapping` | Piece to PE as a quasi-affine expression, e.g. `"(t0 + t1) mod 4"` |
 | `TableMap(grid, table)` | `mapping` | Piece to PE from an explicit table (one piece coordinate) |
