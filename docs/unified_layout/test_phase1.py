@@ -4,10 +4,10 @@ import re
 import sys
 from pathlib import Path
 
-import numpy as np
 import pytest
 
 sys.path.insert(0, str(Path(__file__).parent))
+np = pytest.importorskip("numpy")    # optional: only the experiments use it
 pytest.importorskip("air.api")
 from phase1_kernel import SHAPE, herd_name, module_text, variants  # noqa: E402
 from spatial_proto import placement_table, spatial_tree  # noqa: E402

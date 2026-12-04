@@ -136,6 +136,7 @@ def test_three_mappings_tab_agrees_with_python(tmp_path):
     """The 'Data · compute · placement' tab: its numbers equal stencil.report, and its Python text runs."""
     if browser.unavailable():
         pytest.skip(browser.unavailable())
+    pytest.importorskip("numpy")
     from stencil import report
     from three_maps import views
     script = tmp_path / "tm.js"

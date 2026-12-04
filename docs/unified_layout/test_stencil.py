@@ -4,9 +4,10 @@ import itertools
 import sys
 from pathlib import Path
 
-import numpy as np
+import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+np = pytest.importorskip("numpy")    # optional: only the experiments use it
 from stencil import OFFSETS, plan_report, reference, report, run  # noqa: E402
 from three_maps import COMPUTE, DATA, PLACE, SHAPE, pe_of, report as elementwise_report, views  # noqa: E402
 
