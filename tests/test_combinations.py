@@ -14,6 +14,7 @@ from itertools import product
 
 import pytest
 
+import browser
 from combos import Buf, all_indices, brute_owners, pieces_by_pe, random_inner, random_request, random_view
 from distlayout import (Block, Box, DataSource, Decomposition, Grid, IndexSet, Map, OwnerMap, TableMap, UnevenBlock,
                         bfs_partition, bind, block_cyclic, block_partition, cyclic, gather, grid_graph, inspect,
@@ -492,10 +493,9 @@ def _drawable(v):
 
 def test_explorer_port_on_random_layouts(tmp_path):
     import json
-    import shutil
     import subprocess
-    if not shutil.which("node") or subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode:
-        pytest.skip("needs node + playwright")
+    if browser.unavailable():
+        pytest.skip(browser.unavailable())
     from distlayout.viz import render_explorer
     views = []
     seed = 0
@@ -510,7 +510,7 @@ def test_explorer_port_on_random_layouts(tmp_path):
     script.write_text(r"""
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage();
+  const b = await chromium.launch({executablePath: process.env.CHROMIUM || undefined}); const p = await b.newPage();
   await p.goto('file://' + process.argv[2]);
   const out = await p.evaluate(() => PRESETS.map(spec => {
     try {

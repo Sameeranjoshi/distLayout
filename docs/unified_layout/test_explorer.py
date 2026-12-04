@@ -1,6 +1,6 @@
 """The explorer page agrees with the Python library.
 
-A headless browser (node + playwright, skipped if absent) computes, for 10 layouts, the page's segment and herd
+A headless browser (see tests/browser.py; skipped if absent) computes, for 10 layouts, the page's segment and herd
 origins, ranks and data regions, and the Python it shows. Python then executes that text with the real
 ``bind_tree`` and compares every number. Each teaching step's code is also run, and every ``# ->`` comment
 in it must equal what the line returns.
@@ -8,7 +8,6 @@ in it must equal what the line returns.
 
 import itertools
 import json
-import shutil
 import subprocess
 import sys
 from pathlib import Path
@@ -18,6 +17,8 @@ import pytest
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE))
 sys.path.insert(0, str(HERE.parents[1]))
+sys.path.insert(0, str(HERE.parents[1] / "tests"))
+import browser  # noqa: E402
 from spatial_proto import placement_table  # noqa: E402
 
 CFGS = [  # (physical, data, segment shape, herd shape, segment map, herd map)
@@ -68,12 +69,9 @@ def _table(tree):
     return out
 
 
-def _have_playwright():
-    return bool(shutil.which("node")) and subprocess.run(["node", "-e", "require('playwright')"], capture_output=True).returncode == 0
-
-
-@pytest.mark.skipif(not _have_playwright(), reason="needs node + playwright (set NODE_PATH)")
 def test_page_agrees_with_python(tmp_path):
+    if browser.unavailable():
+        pytest.skip(browser.unavailable())
     script = tmp_path / "run.js"
     script.write_text(SCRIPT)
     r = subprocess.run(["node", str(script), str(HERE.parent / "explorer.html"), json.dumps(CFGS)], capture_output=True, text=True, timeout=120)
@@ -134,9 +132,10 @@ const { chromium } = require('playwright');
 """
 
 
-@pytest.mark.skipif(not _have_playwright(), reason="needs node + playwright (set NODE_PATH)")
 def test_three_mappings_tab_agrees_with_python(tmp_path):
     """The 'Data · compute · placement' tab: its numbers equal stencil.report, and its Python text runs."""
+    if browser.unavailable():
+        pytest.skip(browser.unavailable())
     from stencil import report
     from three_maps import views
     script = tmp_path / "tm.js"

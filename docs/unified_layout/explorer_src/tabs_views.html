@@ -1,0 +1,50 @@
+<div id="view-spatial" hidden>
+<div class="presets" id="sp-presets"></div>
+<div class="main">
+ <div class="card">
+  <h2>Layout</h2>
+  <div class="row"><div><label>Data shape</label><input id="sp-data"></div><div><label>PE array</label><input id="sp-phys"></div></div>
+  <div class="row"><div><label>Segment (PEs)</label><input id="sp-seg"></div><div><label>Herd (PEs)</label><input id="sp-herd"></div></div>
+  <h3>Placement</h3>
+  <label>Segments</label><select id="sp-segMap"></select>
+  <label>Herds in a segment</label><select id="sp-herdMap"></select>
+  <div class="err" id="sp-err"></div>
+ </div>
+ <div class="card">
+  <div class="note" id="sp-note"></div>
+  <div class="panels" id="sp-panels"></div>
+  <div class="formula" id="sp-formula"></div>
+ </div>
+</div>
+<div class="card codecard"><div class="tabs" id="sp-tabs"><button data-t="spec" class="on">Python</button><button data-t="air">AIR</button></div><pre id="sp-code"></pre></div>
+</div>
+<div id="view-maps" hidden>
+<div class="presets" id="tm-steps"></div>
+<div class="main">
+ <div class="card">
+  <h2>Mappings</h2>
+  <label>Program</label><select id="tm-prog"><option value="elementwise">C = 2·A + 1 (elementwise)</option><option value="stencil">5-point stencil</option></select>
+  <label>① Data: who owns A[i, j]</label><select id="tm-data"></select>
+  <label>② Compute: who runs iteration (i, j)</label><select id="tm-compute"></select>
+  <label>③ Placement: where each worker sits</label><select id="tm-place"></select>
+  <p class="help">8×4 domain · 8 logical workers W0–W7 (a 4×2 grid) · 4×2 PEs. The stencil reads zero outside the domain. Each mapping is one <code>bind</code>; the stencil adds only a list of offsets.</p>
+ </div>
+ <div class="card">
+  <div class="note" id="tm-note"></div>
+  <div class="panels" id="tm-panels"></div>
+  <div class="formula" id="tm-info"></div>
+ </div>
+</div>
+<div class="card codecard"><h2>What the composition implies</h2><div id="tm-table"></div></div>
+<div class="card codecard"><div class="tabs"><button class="on">Python</button></div><pre id="tm-code"></pre></div>
+</div>
+</div>
+<script>
+// view switch: #spatial and #maps open the other tabs
+(function(){const v=document.getElementById("views"),K=["data","spatial","maps"];
+ function show(k){v.querySelectorAll("button").forEach(b=>b.classList.toggle("on",b.dataset.v===k));
+  for(const n of K)document.getElementById("view-"+n).hidden=n!==k;
+  history.replaceState(null,"",k==="data"?location.pathname+location.search:"#"+k);}
+ v.onclick=e=>{if(e.target.dataset.v)show(e.target.dataset.v);};
+ const h=location.hash.slice(1);if(K.includes(h))show(h);})();
+</script>

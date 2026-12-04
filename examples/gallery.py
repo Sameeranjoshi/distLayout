@@ -1,7 +1,14 @@
 """Render the layout explorer: ``python3 examples/gallery.py [out.html]`` (default ``docs/explorer.html``).
 
-One page, one preset per case. If MLIR-AIR is installed, the eltwise-add
-preset also carries the real MLIR that ``air.api`` emits for it.
+The page has three tabs, from two kinds of source:
+
+* **Data layout**: ``distlayout.viz.render_explorer`` over the presets below (library code).
+* **Spatial layout (AIR)** and **Data · compute · placement**: experimental tabs, spliced in
+  from the fragments in ``docs/unified_layout/explorer_src/``.
+
+``docs/explorer.html`` is generated: edit the sources, never the page. If MLIR-AIR is
+installed the presets also carry the real MLIR from ``air.api``; without it the default
+page is not overwritten (that would drop the MLIR tabs), so give another output path.
 """
 
 import importlib.util
@@ -10,6 +17,9 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
+
+DEFAULT_OUT = ROOT / "docs" / "explorer.html"
+TABS_SRC = ROOT / "docs" / "unified_layout" / "explorer_src"
 
 import random  # noqa: E402
 
@@ -227,8 +237,37 @@ GROUPS = {
 }
 
 
+def _splice(page, anchor, text, before=False):
+    if page.count(anchor) != 1:
+        raise RuntimeError(f"explorer template changed: expected exactly one {anchor!r}")
+    return page.replace(anchor, text + anchor if before else anchor + text)
+
+
+def add_experiment_tabs(page):
+    """Splice the experimental tabs into the data-layout page from ``render_explorer``."""
+    def src(name):
+        return (TABS_SRC / name).read_text()
+
+    def script(name):
+        return f"<script>\n{src(name)}</script>\n"
+
+    page = _splice(page, ".codecard{margin-top:18px}\n", src("tabs.css"))
+    page = _splice(page, '<div class="presets" id="presets"></div>', src("tabs_nav.html"), before=True)
+    page = _splice(page, "<script>\nconst PRESETS=", src("tabs_views.html"), before=True).rstrip("\n")
+    tail = "</body></html>"
+    if not page.endswith(tail):
+        raise RuntimeError(f"explorer template changed: expected the page to end with {tail!r}")
+    page = page[:-len(tail)]
+    page = page + ("" if page.endswith("\n") else "\n")
+    return page + script("spatial_tab.js") + script("maps_tab.js") + tail + "\n"
+
+
 def main(out):
     out = Path(out)
+    if out.resolve() == DEFAULT_OUT and importlib.util.find_spec("air") is None:
+        raise SystemExit("MLIR-AIR is not importable, so regenerating docs/explorer.html would drop its MLIR tabs.\n"
+                         "Run with the AIR build on PYTHONPATH (see AGENTS.md), or give another output path:\n"
+                         "  python3 examples/gallery.py /tmp/explorer.html")
     out.parent.mkdir(parents=True, exist_ok=True)
     entries = []
     for name, view, kw in presets():
@@ -237,9 +276,9 @@ def main(out):
             kw["mlir"] = ghost_mlir(view, kw["pattern"]) if "pattern" in kw else copy_mlir(view, kw.get("halo", 0))
         kw["group"] = GROUPS[name]
         entries.append((name, view, {k: v for k, v in kw.items() if v is not None}))
-    out.write_text(render_explorer(entries))
+    out.write_text(add_experiment_tabs(render_explorer(entries)))
     print(f"  wrote {out}")
 
 
 if __name__ == "__main__":
-    main(sys.argv[1] if len(sys.argv) > 1 else ROOT / "docs" / "explorer.html")
+    main(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_OUT)

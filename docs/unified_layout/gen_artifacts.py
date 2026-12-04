@@ -1,4 +1,6 @@
-"""Embed pre-generated AIR excerpts into ../explorer.html (spatial tab) (needs air.api; run with the AIR build on PYTHONPATH).
+"""Embed pre-generated AIR excerpts into explorer_src/spatial_tab.js (needs air.api; run with the AIR build on PYTHONPATH).
+
+Then run ``examples/gallery.py`` to rebuild ``docs/explorer.html``, which is generated and never edited directly.
 
 For each Phase 1 placement variant it builds the real module with phase1_kernel.py and keeps the
 first segment header and its first herd, which is where x_loc/y_loc appear.
@@ -31,7 +33,7 @@ def excerpt(text):
 
 
 art = {k: excerpt(module_text(DATA, spatial_tree(**kw))) for k, kw in KEYS.items()}
-page = HERE.parent / "explorer.html"
+page = HERE / "explorer_src" / "spatial_tab.js"
 html = page.read_text()
 html = re.sub(r"/\*ARTIFACTS\*/.*?/\*END\*/", lambda m: "/*ARTIFACTS*/ const ARTIFACTS = " + json.dumps(art, indent=1) + "; /*END*/", html, flags=re.S)
 page.write_text(html)

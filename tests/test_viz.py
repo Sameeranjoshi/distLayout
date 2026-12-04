@@ -10,12 +10,12 @@ the Python library.
 import importlib.util
 import json
 import re
-import shutil
 import subprocess
 from pathlib import Path
 
 import pytest
 
+import browser
 from distlayout import (Block, Box, Decomposition, Grid, Layout, Map, Replicate, TreeView, UnevenBlock, bind, bind_tree,
                         cyclic)
 from distlayout.viz import air_code, render_explorer, render_html, spec_code, to_spec, tree_pes
@@ -135,7 +135,7 @@ def _box(b):
 JS = r"""
 const { chromium } = require('playwright');
 (async () => {
-  const b = await chromium.launch(); const p = await b.newPage();
+  const b = await chromium.launch({executablePath: process.env.CHROMIUM || undefined}); const p = await b.newPage();
   await p.goto('file://' + process.argv[2]);
   const out = await p.evaluate(() => PRESETS.map(spec => {
     const D = window.distlayout, L = D.build(spec.library ? D.composeTree(spec).flat : spec);
@@ -153,15 +153,9 @@ const { chromium } = require('playwright');
 """
 
 
-def _have_playwright():
-    if not shutil.which("node"):
-        return False
-    r = subprocess.run(["node", "-e", "require('playwright')"], capture_output=True)
-    return r.returncode == 0
-
-
-@pytest.mark.skipif(not _have_playwright(), reason="needs node + playwright")
 def test_page_agrees_with_python(tmp_path):
+    if browser.unavailable():
+        pytest.skip(browser.unavailable())
     entries = presets()
     page = tmp_path / "explorer.html"
     page.write_text(render_explorer([(n, v, {k: x for k, x in kw.items() if x is not None}) for n, v, kw in entries]))
