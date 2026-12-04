@@ -51,6 +51,25 @@ Grid((2, 3)).linearize((1, 1), order="F")           # 3
 | `TableMap(grid, table)` | `mapping` | Piece to PE from an explicit table (one piece coordinate) |
 | `Replicate(grid)` | `mapping` | Every PE holds the whole thing |
 | `parse`, `t` | `expr` | Build or read expressions over piece coordinates `t0, t1, ...` |
+| `IndexMap` | `mapping` | The one map abstraction behind all of the above: a total function `primary(piece)` to a grid point, widened by replicated axes |
+| `m.on(source, destination=None)` → `BoundMap` | `composition` | The same rule between explicit `Domain`s; adds `preimage`, `inverse`, `is_bijective` |
+| `compose(a, b, ...)` → `Composed` | `composition` | Apply `a`, then `b`; keeps its `parts` (`replace(i, m)`), checks each junction, binds like any map; `flat()` is the single equivalent owner map or table |
+
+Maps are unbound rules; `bind` gives them the decomposition's piece ids as their source. Composition keeps each decision, so one can be replaced without touching the others (`examples/maps.py`):
+
+```python
+deal = OwnerMap(Grid(2), {0: "t0 floordiv 2"})               # slots -> workers
+chain = compose(OwnerMap(Grid(4), {0: "3 - t0"}), deal)        # pieces -> slots -> workers
+view = bind(buf, Decomposition(Block(0, 4)), chain)            # pieces -> workers 1, 1, 0, 0
+chain.replace(0, OwnerMap(Grid(4), {0: "(t0 + 1) mod 4"}))     # new permutation, same deal: 0, 1, 1, 0
+
+p = OwnerMap(Grid(4), {0: "3 - t0"}).on(Domain(4, "pieces"), Domain(4, "slots"))
+c = compose(p, deal.on(Domain(4, "slots"), Domain(2, "workers")))
+c.preimage((0,))        # ((2,), (3,))
+c.inverse()             # ValueError: (0,) and (1,) both go to (1,)
+```
+
+Endpoints match when the shapes are equal and, if both are named, the names are too. An anonymous endpoint accepts a named one; a named one never accepts an anonymous one (name it with `.on`), so a map with a named source does not `bind` yet. Only the last part of a composition may replicate. `to_attr`, `nest`, the explorer and AIR read a composition in its flat form, so their output is flat. A table over pieces with several coordinates (`TableMap(...).on((2, 3))`) answers map queries and composes, but cannot be bound.
 
 ### 3. Binding: attach a layout to existing data
 

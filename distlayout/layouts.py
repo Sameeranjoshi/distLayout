@@ -26,7 +26,7 @@ from typing import Any, Sequence, Tuple
 
 from .decomposition import Block, Decomposition, UnevenBlock
 from .expr import FloorDiv, Mod, Var, substitute_all
-from .mapping import Grid, Map, Mapping, OwnerMap, TableMap
+from .mapping import Grid, Map, Mapping, OwnerMap, TableMap, _flat
 from .region import as_index
 from .view import DistributedView
 
@@ -63,6 +63,9 @@ def nest(view: DistributedView, decomposition: Decomposition, mapping: Any) -> D
     ``t mod k``. Owner tables stay tables, which is possible only when the
     result has one piece coordinate.
 
+    A composed or bound map (:mod:`distlayout.composition`) is used in its
+    flat form, so the result keeps no parts.
+
     shortcut: each piece is split on its own, so a PE's several pieces are never
     treated as one stack. To cut across the stack, write the owner map directly:
     ``{0: "t0 mod P", 1: "(t0 floordiv P) floordiv b"}``.
@@ -89,7 +92,8 @@ def nest(view: DistributedView, decomposition: Decomposition, mapping: Any) -> D
         k = r.num_parts(piece[r.axis])
         outer_t[pos], inner_t[j] = FloorDiv(Var(pos), k), Mod(Var(pos), k)
 
-    old, G = view.mapping, view.grid.rank
+    old, G = _flat(view.mapping, view.decomposition.num_parts(view.shape)), view.grid.rank   # result is flat
+    mapping = _flat(mapping, decomposition.num_parts(piece))
     names = view.grid.names + mapping.grid.names if view.grid.names and mapping.grid.names else None
     grid = Grid(view.grid.shape + mapping.grid.shape, names)
     replicate = tuple(old.replicate) + tuple(G + g for g in mapping.replicate)

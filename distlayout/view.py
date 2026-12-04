@@ -321,10 +321,11 @@ class DistributedView:
         if pm is not None:
             place = ", ".join(f"{k} -> g{g}" for k, g in pm.place)
             return head + f"place = [{place}], replicate = [{rep}]>"
-        from .mapping import TableMap
-        if isinstance(self.mapping, TableMap):
-            return head + f"owner = table<{self.mapping.linear()}>, replicate = [{rep}]>"
-        owner = ", ".join(f"g{g} = {e}" for g, e in sorted(self.mapping.exprs().items()))
+        from .mapping import TableMap, _flat
+        m = _flat(self.mapping, self.decomposition.num_parts(self.shape))   # a composition prints flat
+        if isinstance(m, TableMap):
+            return head + f"owner = table<{m.linear()}>, replicate = [{rep}]>"
+        owner = ", ".join(f"g{g} = {e}" for g, e in sorted(m.exprs().items()))
         return head + f"owner = [{owner}], replicate = [{rep}]>"
 
     def __repr__(self) -> str:

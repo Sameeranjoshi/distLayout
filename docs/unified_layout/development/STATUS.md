@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 01 is complete; the user selects the next milestone (02 is not authorized).
+**Next authorized action:** none. Milestone 02 is complete; the user selects the next milestone (03 is not authorized).
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -14,7 +14,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Scaffold installation | Complete | Installation commit; [`INSTALLATION_REPORT.md`](INSTALLATION_REPORT.md) |
 | 00 baseline | **Complete** (2026-12-04) | [`00_baseline/TODO.md`](00_baseline/TODO.md), section "Completion record" |
 | 01 domains/decomposition | **Complete** (2026-12-04; D16–D26) | [`01_domains_decomposition/TODO.md`](01_domains_decomposition/TODO.md), implementation record and acceptance; `tests/test_domains.py`; the milestone 01 commit |
-| 02 maps | Not started; reconciled | [`02_maps/TODO.md`](02_maps/TODO.md) |
+| 02 maps | **Complete** (2026-12-04; D27–D28) | [`02_maps/TODO.md`](02_maps/TODO.md), implementation record and acceptance; `tests/test_maps.py`; the milestone 02 commit |
 | 03 layout/binding | Not started; reconciled | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md) |
 | 04 hierarchy | Not started; reconciled | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md) |
 | 05 verification/constraints | Not started; reconciled | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md) |
@@ -29,14 +29,48 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 | Item | Belongs to |
 |---|---|
-| Private enumeration copies in `mapping.py` / `view.py`, pinned by tests to `linearize` / `delinearize` | 02 (maps), 03 (binding) |
+| Private enumeration copies in `view.py`, pinned by tests to `linearize` / `delinearize` (the `mapping.py` copies were replaced in 02) | 03 (binding) |
 | `UnevenBlock.bounds` is O(parts), so a view over k uneven parts costs O(k²) to build | future improvement, unscheduled (D26) |
+| Named source domains cannot be associated with anonymous partition domains through `bind` (strict R4, D28) | 03 |
 | Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10) | O25, the milestone that promotes the experiment |
 | No exclusivity or footprint-shape validation for spatial layouts | 05 (representation in 04) |
 | No experimental AIR program has been executed; the placement-pass run behind `mlir/*placed.mlir` was not reverified (needs `air-opt`) | 08 |
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-04 — milestone 02 accepted
+
+- Commit / branch: the milestone 02 commit on `main` (not pushed).
+- Selected task and approved decisions: `02_maps`; D27, D28.
+- Status: complete.
+- Changed files: as in the implementation entry below, plus the bind diagnostic (`distlayout/composition.py`), the tightened test, and this acceptance in TODO, DECISIONS, STATUS and `docs/FEATURES.md`.
+- Commands run (rerun before the commit, `notch165`, Python 3.12.12): `python3 -m pytest -q`: 2460 passed, 301 skipped; `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped; with the local MLIR-AIR build, Chrome and Playwright: 2544 passed, 274 skipped, 0 failed.
+- Known limitations: flat output of `nest`, `to_attr`, explorer and AIR; named sources do not bind (03); multi-coordinate tables are map-level only.
+- Proposed next task (not authorized): the user selects; `03_layout_binding` is next in the roadmap.
+
+### 2026-12-04 — milestone 02 implementation
+
+- Commit / branch: uncommitted, on `main` at `0dbb25d`.
+- Selected task and approved decisions: `02_maps`; D27.
+- Status: implemented; awaiting review.
+- Reused existing functionality: `Domain`, `Grid.linearize` / `delinearize`, `substitute_all`, `as_placement`, the existing `bind`, `solve` and AIR backend; `tests/combos.py`.
+- Changed files and rationale: see the implementation record in `02_maps/TODO.md` (new `distlayout/composition.py`; minimal compatibility edits in `mapping.py`, `view.py`, `viz.py`, `layouts.py`).
+- Commands run: on `notch165`, Python 3.12.12. `python3 -m pytest -q`: 2460 passed, 301 skipped. `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped. With the local MLIR-AIR build, Chrome and Playwright: 2544 passed, 274 skipped, 0 failed.
+- Examples: `examples/maps.py`.
+- Known limitations and decisions still open: flat output of `nest`, `to_attr`, explorer and AIR; named sources do not bind until 03; tables over several piece coordinates are map-level only.
+- Proposed next task (not authorized): the user's review, then a commit; milestone 03 only when selected.
+
+### 2026-12-04 — milestone 02 design
+
+- Commit / branch: uncommitted, on `main` at `0dbb25d`.
+- Selected task: `02_maps`, design only. Approved decisions: none yet.
+- Status: in progress; abstraction and API proposed, awaiting review.
+- Reused existing functionality: everything; no code changed.
+- Changed files: `02_maps/TODO.md` (status, checklist, reconciliation corrections, proposal, choices M1–M12), this file.
+- Commands run: read-only probes of the current map API with `python3`; no test run (no code change).
+- Known limitations and decisions still open: M1–M12 in the TODO; O02, O11, O12 and the map side of O13 until approved.
+- Proposed next task (not authorized): implement the approved 02 API.
 
 ### 2026-12-04 — milestone 01 accepted
 

@@ -16,17 +16,26 @@ v0 rule set, kept deliberately strict so every PE's role is explicit:
 
 These rules are for ``Map``. Several partitions per PE (cyclic, overdecomposition) are expressed with
 ``OwnerMap`` or ``TableMap``.
+
+All three are :class:`IndexMap` s: a total function ``primary`` from piece
+coordinates to a grid point, widened to a set of holders by the replicated
+axes. They are unbound rules: their source is the partition domain of whatever
+decomposition they are bound with. ``m.on(source, destination)`` gives the same
+rule with explicit endpoints, and :func:`~distlayout.composition.compose`
+chains maps; both live in :mod:`distlayout.composition`.
 """
 
 from __future__ import annotations
 
+from abc import ABC, abstractmethod
 from dataclasses import dataclass
 from itertools import product
-from typing import Any, Dict, Iterator, Mapping as TMapping, Optional, Sequence, Tuple, TYPE_CHECKING
+from typing import Any, Dict, Iterator, List, Mapping as TMapping, Optional, Sequence, Tuple, TYPE_CHECKING
 
 from .region import Index, Order, _coords, as_index, delinearize, linearize
 
 if TYPE_CHECKING:
+    from .composition import BoundMap
     from .expr import Expr
 
 Coord = Tuple[int, ...]
@@ -79,8 +88,49 @@ class Grid:
         return self.names[g] if self.names else f"g{g}"
 
 
+class IndexMap(ABC):
+    """A map: a total function from source coordinates to points of ``grid``, plus replicated axes.
+
+    ``primary(s)`` is the one point that owns source point ``s``; it is 0 on
+    every replicated axis. The holders of ``s`` are the points that agree with
+    the primary everywhere except on the replicated axes. Partial maps (a
+    source point with no owner) and other many-to-many relations are not maps.
+
+    Subclasses provide ``grid``, ``replicate``, ``check(num_parts)`` and
+    ``primary``; ``pes_of``, ``is_primary`` and ``on`` are shared.
+    """
+
+    @abstractmethod
+    def primary(self, pid: Sequence[int]) -> Coord:
+        """The grid point that owns source point ``pid``."""
+
+    def pes_of(self, pid: Sequence[int]) -> Tuple[Coord, Tuple[Coord, ...]]:
+        """``(primary, holders)`` of source point ``pid``."""
+        primary = tuple(self.primary(pid))
+        holders = []
+        for rep in product(*(range(self.grid.shape[g]) for g in self.replicate)):   # type: ignore[attr-defined]
+            c = list(primary)
+            for g, r in zip(self.replicate, rep):                                   # type: ignore[attr-defined]
+                c[g] = r
+            holders.append(tuple(c))
+        return primary, tuple(holders)
+
+    def is_primary(self, pe: Coord) -> bool:
+        return all(pe[g] == 0 for g in self.replicate)                               # type: ignore[attr-defined]
+
+    def on(self, source: Any, destination: Any = None) -> "BoundMap":
+        """This map with explicit endpoints: a :class:`~distlayout.composition.BoundMap`.
+
+        ``source`` and ``destination`` are :class:`~distlayout.region.Domain` s
+        or shapes (anonymous domains); the destination defaults to the grid's
+        anonymous domain. The map itself is not changed.
+        """
+        from .composition import BoundMap
+        return BoundMap(self, source, destination)
+
+
 @dataclass(frozen=True)
-class Mapping:
+class Mapping(IndexMap):
     grid: Grid
     place: Tuple[Tuple[int, int], ...]   # (partition component, grid axis)
     replicate: Tuple[int, ...]
@@ -130,23 +180,11 @@ class Mapping:
         placed = self.place_dict
         return tuple(pe[placed[k]] for k in range(ncomp))
 
-    def pes_of(self, pid: Tuple[int, ...]) -> Tuple[Coord, Coord]:
-        """``(primary, [all holders])`` coordinates of a partition."""
+    def primary(self, pid: Sequence[int]) -> Coord:
         base = [0] * self.grid.rank
         for k, g in self.place:
             base[g] = pid[k]
-        primary = tuple(base)
-        holders = []
-        for rep in product(*(range(self.grid.shape[g]) for g in self.replicate)):
-            c = list(base)
-            for g, r in zip(self.replicate, rep):
-                c[g] = r
-            holders.append(tuple(c))
-        return primary, tuple(holders)  # type: ignore[return-value]
-
-    def is_primary(self, pe: Coord) -> bool:
-        return all(pe[g] == 0 for g in self.replicate)
-
+        return tuple(base)
 
     def exprs(self) -> Dict[int, "Expr"]:
         """This placement as owner-map expressions: grid axis g = t_k."""
@@ -155,7 +193,7 @@ class Mapping:
 
 
 @dataclass(frozen=True)
-class OwnerMap:
+class OwnerMap(IndexMap):
     """Owner map: each grid coordinate is a quasi-affine expression in the piece coordinates.
 
     ``OwnerMap(Grid(4), {0: "t0 mod 4"})`` sends piece ``(t0,)`` to PE
@@ -200,21 +238,11 @@ class OwnerMap:
                 if not 0 <= v < self.grid.shape[g]:
                     raise ValueError(f"piece {pid}: g{g} = {e} = {v}, outside grid axis of {self.grid.shape[g]} PEs")
 
-    def pes_of(self, pid: Tuple[int, ...]) -> Tuple[Coord, Tuple[Coord, ...]]:
+    def primary(self, pid: Sequence[int]) -> Coord:
         base = [0] * self.grid.rank
         for g, e in self.exprs_:
             base[g] = e.eval(pid)
-        primary = tuple(base)
-        holders = []
-        for rep in product(*(range(self.grid.shape[g]) for g in self.replicate)):
-            c = list(base)
-            for g, r in zip(self.replicate, rep):
-                c[g] = r
-            holders.append(tuple(c))
-        return primary, tuple(holders)
-
-    def is_primary(self, pe: Coord) -> bool:
-        return all(pe[g] == 0 for g in self.replicate)
+        return tuple(base)
 
     def __repr__(self) -> str:
         ex = "{" + ", ".join(f"{g}: {str(e)!r}" for g, e in self.exprs_) + "}"
@@ -224,7 +252,7 @@ class OwnerMap:
 
 
 @dataclass(frozen=True)
-class TableMap:
+class TableMap(IndexMap):
     """Irregular mapping: piece ``k`` (row-major piece order) goes to PE ``table[k]``.
 
     Entries are linear PE indices (row-major over the grid) or coordinate
@@ -241,7 +269,7 @@ class TableMap:
         replicate = tuple(sorted(set(replicate)))
         coords = []
         for e in table:
-            c = _unlinear(int(e), grid.shape) if isinstance(e, int) else tuple(int(v) for v in e)
+            c = grid.delinearize(int(e)) if isinstance(e, int) else tuple(int(v) for v in e)
             grid.check(c)
             if any(c[g] != 0 for g in replicate):
                 raise ValueError(f"table entry {e}: coordinate on replicated axis must be 0 (the primary)")
@@ -265,31 +293,17 @@ class TableMap:
             return pid[0]
         raise NotImplementedError("TableMap with multi-component pieces: give pieces of one cut")
 
-    def pes_of(self, pid: Tuple[int, ...]) -> Tuple[Coord, Tuple[Coord, ...]]:
-        base = list(self.table[self._index(pid)])
-        primary = tuple(base)
-        holders = []
-        for rep in product(*(range(self.grid.shape[g]) for g in self.replicate)):
-            c = list(base)
-            for g, r in zip(self.replicate, rep):
-                c[g] = r
-            holders.append(tuple(c))
-        return primary, tuple(holders)
-
-    def is_primary(self, pe: Coord) -> bool:
-        return all(pe[g] == 0 for g in self.replicate)
+    def primary(self, pid: Sequence[int]) -> Coord:
+        return tuple(self.table[self._index(pid)])
 
     def exprs(self) -> Dict[int, "Expr"]:
         raise NotImplementedError("a TableMap has no owner expressions (it is a lookup table)")
 
     def linear(self) -> List[int]:
-        """The table as linear PE indices."""
+        """The table as linear PE indices (``Grid.linearize``, "C" order)."""
         out = []
         for c in self.table:
-            ix = 0
-            for v, s in zip(c, self.grid.shape):
-                ix = ix * s + v
-            out.append(ix)
+            out.append(self.grid.linearize(c))
         return out
 
     def __repr__(self) -> str:
@@ -298,14 +312,14 @@ class TableMap:
         return f"TableMap({grid}, {self.linear()}{rep})"
 
 
-def _unlinear(ix: int, shape: Sequence[int]) -> Coord:
-    out = []
-    for s in reversed(shape):
-        out.append(ix % s)
-        ix //= s
-    if ix:
-        raise IndexError("PE index outside grid")
-    return tuple(reversed(out))
+def _flat(mapping: Any, num_parts: Optional[Sequence[int]] = None) -> Any:
+    """The plain map behind a bound or composed map (its ``flat()``); any other map as it is.
+
+    Consumers that read a map's representation (owner expressions, a table)
+    call this first; ``num_parts`` supplies the source a composition may need.
+    """
+    flat = getattr(mapping, "flat", None)
+    return mapping if flat is None else flat(num_parts)
 
 
 def as_placement(mapping: Any, num_parts: Sequence[int]) -> Optional[Mapping]:
@@ -314,8 +328,10 @@ def as_placement(mapping: Any, num_parts: Sequence[int]) -> Optional[Mapping]:
     An ``OwnerMap`` whose expressions are distinct bare coordinates
     (``g = t_k``), covering every piece coordinate, with as many pieces as PEs
     along each axis, *is* a placement; printing it as ``Map`` keeps text short
-    and lets the AIR backend take it.
+    and lets the AIR backend take it. A bound or composed map is judged by
+    its flat form.
     """
+    mapping = _flat(mapping, num_parts)
     if isinstance(mapping, Mapping):
         return mapping
     if isinstance(mapping, TableMap):           # identity table on one axis = a placement

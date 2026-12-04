@@ -30,6 +30,8 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D24 | direction agreed (2026-12-04, 01) | Logical workers and physical PEs are distinct terms; segment and herd are AIR-specific interpretations. Existing public APIs stay compatible. |
 | D25 | direction agreed (2026-12-04, 01) | Milestone 01 API approved with the review's modifications: `Domain`, `linearize` / `delinearize`, `Grid` enumeration methods, piece-local queries and `partition_domain`, the coverage contract; maps, binding, AIR and the explorer untouched. See the D25 entry. |
 | D26 | implemented (2026-12-04, 01) | Milestone 01 accepted: decisions 1–14 confirmed; private enumeration copies and the coverage contract accepted; the per-piece `bounds` cost deferred as a documented improvement. See the D26 entry. |
+| D27 | implemented (2026-12-04, 02) | Milestone 02 design approved: explicit `BoundMap` from `.on(source, destination=None)` (M3); endpoint rules R1–R3, R5 and strict R4 (M5); structure-preserving `Composed(parts)` with `flat()` for existing consumers (M7); mixed bound/unbound composition rules; flat `nest` / `to_attr` output. See the D27 entry. |
+| D28 | implemented (2026-12-04, 02) | Milestone 02 accepted: the four reported deviations approved; strict R4 kept at `bind` as a `ValueError` whose diagnostic says explicit association of named sources with partition domains belongs to milestone 03. See the D28 entry. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -131,3 +133,28 @@ Mapping from earlier question lists:
 - **Resolved:** O01 (milestone 01 part: domain identity; the `DataSource` link is 03's), O14 (vocabulary), O16 (enumeration order; hierarchy and herd coordinates remain with 04 and 08).
 - **Approval:** the user, 2026-12-04 ("Milestone 01 is accepted. All recorded decisions 1–14 are confirmed."). **Evidence:** the milestone 01 commit.
 - **Supersedes:** the "awaiting review" status of D25.
+
+### 2026-12-04 — D27: milestone 02 design approved (M3, M5, M7 with conditions)
+
+- **Decision:** the milestone 02 design is approved with these conditions.
+  - **M3 (O12):** explicit `BoundMap` via `m.on(source, destination=None)`. Existing unbound map constructors and equality are preserved. `bind` is unchanged until milestone 03.
+  - **M5 (D17):** endpoint rules R1 (shapes equal), R2 (two names must be equal), R3 (an anonymous required endpoint accepts a named one and is specialized to it), R5 (specialization only narrows; names never meet through an anonymous intermediate), and **strict R4**: a named required endpoint is never satisfied by an anonymous provided one without explicit specialization. Anonymous construction and binding stay convenient.
+  - **M7:** structure-preserving `Composed(parts)`, with `flat()` for existing consumers; the constituent maps are kept and can be replaced independently. Only minimal compatibility edits in `mapping.py`, `view.py`, `viz.py` and `layouts.py`.
+  - **Mixed bound/unbound composition:** the first component determines the source, the last the destination; adjacent endpoints are checked; unbound intermediate maps are specialized structurally without mutating the original specifications; reverse queries require a known source.
+  - **Limits:** `nest` and `to_attr` output stays flat, documented.
+- **Choices not discussed separately, implemented as proposed:** M1 abstract base class; M2 the name `IndexMap`; M6 `compose(a, b, *more)` applies left to right; M8 only the last part may replicate; M9 an inverse is a placement `Mapping` for bare placements, a `TableMap` otherwise; M10 `preimage` includes replicas; M11 a table over several piece coordinates through `.on(shape)`, for map queries and composition only (binding refused, as for a raw `TableMap`); M12 no public semantic comparison. **M4 (`Grid(name=)`) is dropped:** with M3, a destination name belongs on the `BoundMap`, so `Grid` is unchanged.
+- **Alternatives:** an optional `source=` field on map constructors; lenient R4; immediate flattening in `compose` (milestone 02 TODO, choices M3, M5, M7 and the focused review).
+- **Rationale:** a bound map separates the reusable rule from its endpoints as `Layout` / `DistributedView` already do; strict R4 never lets shape stand in for identity; a composition that keeps its parts is the smallest form that preserves independent tunability, and its flat form keeps every existing consumer unchanged.
+- **Implications:** a map with a named source does not bind until 03 names partition domains; the explorer and AIR see the flat form; O02, O11 and O12 are resolved for maps; the map side of O13 is that maps are forward functions with `preimage` / `inverse` for the other direction.
+- **Approval:** the user, 2026-12-04 ("Milestone 02 design decisions are approved with the following conditions"). **Evidence:** the milestone 02 implementation record in [`02_maps/TODO.md`](02_maps/TODO.md); `tests/test_maps.py`; the milestone 02 commit.
+- **Supersedes:** nothing.
+
+### 2026-12-04 — D28: milestone 02 accepted
+
+- **Decision:** milestone 02 is complete. The four deviations reported after implementation are approved: M1, M2, M6, M8–M12 as proposed; M4 (`Grid(name=)`) dropped in favour of `BoundMap` destinations; tables over several piece coordinates at map level only (binding refused); `inverse()` as a placement or a table, with no closed form derived.
+- **Strict R4 at bind:** kept, and kept a `ValueError`. Its diagnostic says that explicitly named source domains cannot yet be associated with anonymous decomposition partition domains through ordinary `bind`, and that explicit association belongs to milestone 03.
+- **Final compatibility check:** existing unbound maps bind (the whole suite, and `test_anonymous_bound_maps_bind_and_named_ones_wait_for_milestone_03`); anonymous `BoundMap` instances bind with the same pieces per point; named-source `BoundMap` instances, alone or as the first part of a composition, are refused with the diagnostic (same test).
+- **Resolved:** O02, O11, O12 (for maps); the map side of O13 (maps are forward functions; `preimage` / `inverse` give the other direction). The `mapping.py` enumeration copies of D26 are replaced.
+- **Deferred to 03:** explicit association of named domains with partition domains at binding; the `view.py` enumeration copies.
+- **Approval:** the user, 2026-12-04 ("Milestone 02 is accepted, subject to one final compatibility check"). **Evidence:** the milestone 02 commit.
+- **Supersedes:** the "awaiting review" status of D27.

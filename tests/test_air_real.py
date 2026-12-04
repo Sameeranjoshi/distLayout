@@ -127,6 +127,27 @@ def test_owner_map_copy_kernel_builds(name):
         assert text.count("scf.for") >= loops       # one sequential loop per piece coordinate solved by a loop
 
 
+# -- composed maps (milestone 02): AIR reads the flat form -------------------------
+
+from distlayout import compose  # noqa: E402
+
+COMPOSED_CASES = {
+    "placement": (Decomposition(Block(0, 2), Block(1, 4)), (16, 32),
+                  compose(Map(Grid((4, 2)), {0: 1, 1: 0}), Map(Grid((2, 4)), {0: 1, 1: 0}))),
+    "owner_map": (Decomposition(Block(0, 8)), (64,),
+                  compose(OwnerMap(Grid(8), {0: "7 - t0"}), OwnerMap(Grid(4), {0: "t0 mod 4"}))),
+}
+
+
+@pytest.mark.parametrize("name", sorted(COMPOSED_CASES))
+def test_composed_map_builds_the_same_module_as_its_flat_form(name):
+    cut, shape, composed = COMPOSED_CASES[name]
+    num = cut.num_parts(shape)
+    a = air_backend.copy_kernel(bind(_Shape(*shape), cut, composed), name=name).build(target="npu2")
+    b = air_backend.copy_kernel(bind(_Shape(*shape), cut, composed.flat(num)), name=name).build(target="npu2")
+    assert str(a) == str(b)
+
+
 # -- category 1 completion: uneven and halo through size classes -----------------
 
 REGION_CASES = {

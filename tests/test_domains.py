@@ -18,7 +18,6 @@ import pytest
 from combos import random_view
 from distlayout import (AxisRule, Block, Box, DataSource, Decomposition, Domain, Grid, Map, TableMap, UnevenBlock,
                         bind, delinearize, linearize)
-from distlayout.mapping import _unlinear
 from distlayout.view import _rowmajor, _unrowmajor
 
 SEEDS = range(80)
@@ -112,7 +111,7 @@ def test_f_order_is_c_order_on_reversed_axes(seed):
 
 @pytest.mark.parametrize("seed", SEEDS)
 def test_default_order_is_unchanged(seed):
-    """The new functions agree with every existing row-major copy, and Grid keeps its order."""
+    """The new functions agree with the remaining row-major copies (view.py, until 03), and Grid keeps its order."""
     rng = random.Random(seed)
     shape = random_shape(rng, rank=rng.randint(1, 3))
     shape = tuple(max(s, 1) for s in shape)                            # Grid needs at least one point per axis
@@ -120,7 +119,7 @@ def test_default_order_is_unchanged(seed):
     assert list(g.coords()) == list(product(*(range(s) for s in shape))) == list(g.coords("C"))
     for k, c in enumerate(g.coords()):
         assert g.linearize(c) == linearize(c, shape) == _rowmajor(c, shape) == k
-        assert g.delinearize(k) == delinearize(k, shape) == _unlinear(k, shape) == _unrowmajor(k, shape) == c
+        assert g.delinearize(k) == delinearize(k, shape) == _unrowmajor(k, shape) == c
     table = [rng.randrange(g.size) for _ in range(rng.randint(1, 6))]
     tm = TableMap(g, table)
     assert tm.linear() == table == [g.linearize(c) for c in tm.table]

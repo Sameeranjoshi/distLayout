@@ -35,6 +35,12 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Non-invertible maps (gcd > 1, non-linear, repeated coordinate) | ✅ | ✅ | ✅ guards and guarded scans |
 | Owner maps with uneven tiles | ✅ | ✅ | ❌ refused with a reason |
 | Owner maps with halo | ✅ | ✅ | ❌ refused with a reason |
+| One map abstraction (`IndexMap`) over `Map`, `OwnerMap`, `TableMap` | ✅ | — | — |
+| Explicit map endpoints (`m.on(source, destination)` → `BoundMap`), named-domain matching rules | ✅ | — | — |
+| Map composition keeping its parts (`compose`, `Composed.replace`), bindable | ✅ | ⚠️ drawn flat | ✅ flat form, same module as the flat map |
+| Reverse queries on maps: `preimage`, `inverse` (placement or table), `is_bijective` (by enumeration) | ✅ | — | — |
+| Composition after a replicated map (relations) | ❌ refused | — | — |
+| Binding a map whose source domain is named (explicit association with a partition domain) | ❌ refused with a diagnostic; milestone 03 | — | — |
 
 ## 3. Irregular partitions
 
@@ -47,7 +53,7 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Cost-aware partitioner (balance FLOPs or bytes, not counts) | ❌ | ❌ | — |
 | Rectangle partitions (`rectangle_fetch`) | ✅ | ✅ | ❌ |
 | Executor: `scatter` / `exchange` / `spmv` / `gather` | ✅ | — | ⚠️ data movement only |
-| Owner tables over several cuts (`TableMap` on 2-D pieces) | ❌ | ❌ | ❌ |
+| Owner tables over several cuts (`TableMap` on 2-D pieces) | ⚠️ map queries and composition only (`.on((2, 3))`); binding refused | ❌ | ❌ |
 | Patterns that change at run time | ❌ | ❌ | ❌ |
 
 ## 4. Composition

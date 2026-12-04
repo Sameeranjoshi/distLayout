@@ -322,13 +322,14 @@ def _cuts_map(view: DistributedView) -> Tuple[List[Dict[str, Any]], List[Optiona
             cuts.append(c)
         else:
             raise NotImplementedError(f"the explorer cannot draw {r!r}")
-    from .mapping import TableMap
-    table = isinstance(view.mapping, TableMap)
-    exprs = {} if table else view.mapping.exprs()
+    from .mapping import TableMap, _flat
+    m = _flat(view.mapping, view.decomposition.num_parts(view.shape))   # a composition is drawn flat
+    table = isinstance(m, TableMap)
+    exprs = {} if table else m.exprs()
     mapping: List[Optional[str]] = [None] * view.grid.rank
     for g, e in exprs.items():
         mapping[g] = str(substitute_all(e, {old: Var(new_of[old]) for old in range(len(rules))}))
-    return cuts, mapping, view.mapping.linear() if table else None
+    return cuts, mapping, m.linear() if table else None
 
 
 def tree_pes(tree: TreeView) -> Tuple[Dict[Any, int], List[int]]:
