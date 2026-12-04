@@ -124,6 +124,7 @@ These are **helpers in `docs/unified_layout/`, not library APIs.** They use only
 | `examples/gallery.py` | Renders `docs/explorer.html` |
 | `tests/` | Unit tests per layer, random-layout combination tests, and real-AIR tests (skipped without AIR) |
 | `docs/unified_layout/` | Unified-layout **experiments** (not library code); start at its [`README.md`](docs/unified_layout/README.md) |
+| `docs/unified_layout/development/` | Unified-layout development workspace: decisions, roadmap, status, milestone tasks |
 | `docs/FEATURES.md` | The feature list, kept current with each feature |
 | `docs/NESTED_LAYOUTS.md`, `docs/Machine_Learning_Layouts.md` | Prior-art studies |
 | `docs/DEVELOPMENT.md` | Environment, test and regeneration commands, pitfalls |

@@ -14,23 +14,29 @@ Entry point for any coding agent. Keep it short.
 | `tests/` | library tests |
 | `examples/` | examples and the explorer generator |
 | `docs/unified_layout/` | experimental code, reports and tests (not library code) |
+| `docs/unified_layout/development/` | development workspace: design record, decisions, roadmap, status, milestone TODOs |
 | `docs/DEVELOPMENT.md` | environment, test and regeneration commands, pitfalls |
 | `docs/audit/` | documentation audit and repository preparation report |
 | `docs/archive/` | superseded plans |
 
 ## Which document to believe
 
-1. **What exists:** the code and its tests, then `docs/FEATURES.md`, the only implementation-status list. Update it in the same commit as any library feature. A project-progress file may track milestones, but must not repeat the feature list.
+1. **What exists:** the code and its tests, then `docs/FEATURES.md`, the only implementation-status list. Update it in the same commit as any library feature.
 2. **Library API:** `README.md` and module docstrings.
-3. **Current development work:** `docs/unified_layout/development/`, **once it is installed**. Until then there is no active roadmap: do only what the user asks.
-4. **Experiment results:** `docs/unified_layout/EXPERIMENTS.md`. They are evidence, not a specification or an API.
-5. **Not instructions:** `docs/archive/`, prior-art studies, and any "proposed", "next" or TODO text in experiment reports. Do not implement them unless the current workspace or the user asks.
+3. **Unified-layout development:** the workspace [`docs/unified_layout/development/`](docs/unified_layout/development/README.md).
+   - `DESIGN_RECORD.md` preserves the architectural rationale.
+   - `DECISIONS.md` records accepted decisions and unresolved questions.
+   - `ROADMAP.md` sets the milestone order.
+   - `STATUS.md` tracks milestone progress, never features.
+   - Each numbered `TODO.md` defines the scope of its task once the user selects it. Work only on the selected one.
+4. **Experiment results:** `docs/unified_layout/EXPERIMENTS.md` and the reports it indexes. They are evidence, not a specification or an API.
+5. **Not instructions:** `docs/archive/` (historical context), prior-art studies, and any "proposed", "next" or TODO text in experiment reports. Do not implement them unless the user or a selected milestone TODO asks.
 
-Each document with a status banner means what the banner says.
+Each document with a status banner means what the banner says. When two disagree, the higher item wins.
 
 ## Reading order
 
-This file → `docs/FEATURES.md` → the module you will change and its tests. For unified-layout work: `docs/unified_layout/README.md`, then the development workspace when present, then only the experiment your task builds on.
+This file → `docs/FEATURES.md` → the module you will change and its tests. For unified-layout work: `docs/unified_layout/development/README.md`, the files it lists, then only the selected milestone `TODO.md` and the code and experiments it names. A session prompt can be as short as "Read AGENTS.md and the unified-layout development workspace. Work only on `01_domains_decomposition/TODO.md`."; the protocol is in `development/AGENT_WORKFLOW.md`.
 
 ## Reusable code or experiment?
 
