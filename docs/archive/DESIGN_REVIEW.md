@@ -1,5 +1,8 @@
 # distLayout design review: from feasibility experiments to one abstraction
 
+> **Status: Historical design rationale.** A review at commit `cf1714c`. Its proposed APIs are not implemented and its "leaning" answers are not decisions; milestones M0–M9 are not active instructions.
+> Done since (see [`REPOSITORY_PREPARATION.md`](../audit/REPOSITORY_PREPARATION.md)): problem P1 (explorer regeneration), the `CHROMIUM` part of P12, and most of M0.
+
 Status: **review only**. No library code was changed for this document. Throughout, items are labelled:
 
 - **EXISTING**: in the code today, with the file named.

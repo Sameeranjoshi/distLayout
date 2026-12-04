@@ -1,5 +1,8 @@
 # distlayout: handoff
 
+> **Status: Superseded planning.** A snapshot from 2026-11-06, kept for history. Its "Next tasks" are not active instructions, its repository map is out of date, and `docs/ML_PATTERNS.md` is now `docs/Machine_Learning_Layouts.md`.
+> Start at [`AGENTS.md`](../../AGENTS.md); commands and pitfalls are in [`docs/DEVELOPMENT.md`](../DEVELOPMENT.md).
+
 Read this first. Then `README.md` (user-facing docs and the coverage table, kept current) and this file's "Next tasks".
 
 ## What the project is

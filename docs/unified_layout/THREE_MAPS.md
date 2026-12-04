@@ -1,5 +1,7 @@
 # Three independent mappings: data, computation, placement
 
+> **Status: Experimental evidence** (commit `e12061d`). A feasibility experiment, not the current or future public API. Its proposals are not active TODOs. One claim is corrected in the erratum at the end. Index: [`EXPERIMENTS.md`](EXPERIMENTS.md).
+
 Feasibility question: can data ownership, computation assignment and physical placement be three independently configurable mappings over one shared logical execution space?
 
 **Answer: yes, with the current primitives and no new subsystem.** Each mapping is one ordinary `bind`. The demo is `three_maps.py` (no AIR), with basic checks in `test_three_maps.py`.
@@ -79,3 +81,7 @@ Add the compute mapping to the existing **Spatial layout (AIR)** tab. It reuses 
 ## Recommendation
 
 Keep three binds. Do not add a compute-assignment subsystem. The smallest useful library addition is a thin object that holds the three views over one named worker grid and offers the join (`locality`, `pe_of`). Add the access relation when the first non-identity kernel (a stencil) is tried.
+
+## Erratum (2026-12-03)
+
+Item 3 under "What is missing", **"No worker → PE direction", is wrong as stated.** A bound placement view already answers it: `place.held_region(worker)` returns the PE box that the worker occupies (for example, with "reverse x", worker `(0, 0)` gives `[3:4, 0:1)`). `three_maps.pe_of` rebuilds that by enumeration. What is true is narrower: this query enumerates, and a closed form (`backends.schedule.solve`) exists only for some maps.

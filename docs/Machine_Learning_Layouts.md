@@ -1,5 +1,7 @@
 # Data partitioning in ML frameworks, and how it relates to distlayout
 
+> **Status: Historical design rationale** (prior-art study). "Ideas worth borrowing" are future ideas, not active TODOs. Idea 5 (general layout composition) is since implemented as `nest` and `Layout` trees; ideas 1–4 are not. Current behaviour: [`FEATURES.md`](FEATURES.md).
+
 A study of how ML training frameworks partition data, centred on Meta's **FlexShard**, and mapped onto distlayout's three categories.
 
 **Sources.** FlexShard's README and source were read: [`meta-pytorch/flex_shard`](https://github.com/meta-pytorch/flex_shard), in particular:

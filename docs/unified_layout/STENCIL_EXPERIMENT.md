@@ -1,5 +1,7 @@
 # Stencil experiment: three mappings plus an access pattern
 
+> **Status: Experimental evidence** (commit `cf1714c`). A feasibility experiment, not the current or future public API. "Hypothetical" items are not active TODOs. Index: [`EXPERIMENTS.md`](EXPERIMENTS.md).
+
 **Question.** Do the three independent mappings from `THREE_MAPS.md` (data, compute, placement) still compose when an iteration reads its neighbours, not only its own element?
 
 **Short answer.** Yes, for this stencil. The mappings are reused unchanged. The only new information is the access pattern, a list of five offsets. Logical communication can be derived with the existing `plan`, by requesting each compute box shifted by every offset. Physical distance needs one extra join with the placement mapping.
@@ -133,3 +135,7 @@ Row strips need **more** remote elements (56 against 40) but **fewer** partners 
 | Placement changes distance and never logical communication | Choosing a mapping automatically from these numbers |
 | The result equals NumPy for every combination tried | Several workers per PE; hierarchy-aware locality |
 | The explorer's numbers equal the Python experiment's | Time, overlap and buffer capacity |
+
+## Later note (2026-12-03)
+
+The experiment does not use, and does not mention, the library's existing owner-computes halo support: `backends.air.halo_load`, `store_owned` and `copy_kernel(halo=...)` already emit that data movement, reading neighbours from the shared L2 buffer.

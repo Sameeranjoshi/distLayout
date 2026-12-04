@@ -1,5 +1,7 @@
 # distLayout as a unified layout framework: investigation report
 
+> **Status: Experimental evidence** (commit `883d33b`). A feasibility experiment, not the current or future public API. "Proposed" items in it are not active TODOs. Errata are at the end. Index: [`EXPERIMENTS.md`](EXPERIMENTS.md).
+
 Files that go with this report are in this folder. The report body below is the investigation's final message, unchanged, except that every scratchpad path now points here:
 
 | File | What it is |
@@ -199,3 +201,9 @@ Files, now in this folder (they were in the session scratchpad when the report w
 To graduate this into the repo: add gaps 1–3 with tests, plus a combination test over random array, segment and herd shapes and random affine bijections. Then add an AIR test that reads `x_loc`/`y_loc` back from the placed module and compares them with the layout.
 
 The AIR and LEGO file and line references come from code reading that I didn't re-check line by line. I didn't find the earlier placement audit you mentioned, so this report doesn't build on it.
+
+## Errata and later notes (2026-12-03)
+
+- `mlir/placed.mlir` is byte-identical to `mlir/spatial.mlir`, and `mlir/swap_placed.mlir` to `mlir/swap.mlir`. The placement pass **accepted** the pins and changed nothing; "placed" does not mean the pass assigned positions.
+- `air_emit.py` has every core store into one shared L2 buffer. It tests structure and placement, and is not a race-free program.
+- The two test files that need `air.api` or `numpy` skip when it is missing.

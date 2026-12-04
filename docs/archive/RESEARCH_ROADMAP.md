@@ -1,5 +1,8 @@
 # distLayout: Composable Layouts for Distributed and Spatial Execution
 
+> **Status: Superseded planning.** Kept unchanged as a record of the 2026-12-02 research plan (baseline `883d33b`). Its schedule, "do next" list and status table are not active instructions.
+> Its hypotheses and experiment designs remain useful background. What exists today: [`docs/FEATURES.md`](../FEATURES.md). What has been shown: [`docs/unified_layout/EXPERIMENTS.md`](../unified_layout/EXPERIMENTS.md).
+
 **Research vision, technical design, and eight-week experimental roadmap**  
 **Status:** Living research document, v0.1 · December 2, 2026  
 **Baseline:** [`883d33b`](https://github.com/Sameeranjoshi/distLayout/commit/883d33b459a92a5b2a49ce8a212d4aa3303c334d)  

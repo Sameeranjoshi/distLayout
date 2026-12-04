@@ -1,6 +1,6 @@
 # Feature list
 
-Where distlayout stands overall. This is the one list to keep current: update it in the same commit as any feature.
+Where distlayout stands overall. This is the one list to keep current: update it in the same commit as any feature. Sections 1–8 describe the **library** (`distlayout/`). Section 9 lists experiments, which are not part of it.
 
 ✅ done · ⚠️ partly · ❌ not yet · ⏸ on hold · — doesn't apply
 
@@ -61,7 +61,7 @@ Where distlayout stands overall. This is the one list to keep current: update it
 
 | Feature | Core | Explorer | AIR |
 |---|---|---|---|
-| Storage layout vs compute layout | ❌ | ❌ | ❌ |
+| Storage layout vs compute layout of one tensor (with the move between them) | ❌ | ❌ | ❌ |
 | `plan_redistribution` between two views | ❌ | ❌ | ❌ |
 | "No movement needed" detection | ❌ | ❌ | ❌ |
 | `redistribute` executor | ❌ | ❌ | ❌ |
@@ -94,3 +94,14 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Soak mode (many more seeds on demand) | ❌ |
 | Compiled through to an NPU binary | ❌ |
 | Run on NPU hardware | ❌ |
+
+## 9. Experimental demonstrations (not library features)
+
+Code under `docs/unified_layout/`, built from existing library calls. There is no stable API, and a ✅ here does not change any row above. Details and limits: [`unified_layout/EXPERIMENTS.md`](unified_layout/EXPERIMENTS.md).
+
+| Demonstration | Python | Explorer | AIR |
+|---|---|---|---|
+| PE array cut into a segment → herd tree | ✅ | ✅ | ⚠️ herd pins only, accepted by a placement pass |
+| Placement changed with data cuts fixed (Phase 1, `C = 2A + 1`) | ✅ | ✅ | ⚠️ module built and checked as text, not executed |
+| Compute assignment as a `bind` of the iteration space | ✅ | ✅ | ❌ |
+| 5-point stencil: communication from offsets and `plan` | ✅ | ✅ | ❌ (library `halo_load` covers owner-computes halos separately) |

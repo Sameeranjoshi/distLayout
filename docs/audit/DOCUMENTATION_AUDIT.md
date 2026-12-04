@@ -2,6 +2,8 @@
 
 Status: **audit only**. Nothing was deleted, moved or rewritten. Audited at commit `641928d` (2026-12-03).
 
+> **Snapshot.** Paths and states below are as of that commit. For what was done next, and where files are now, see [`REPOSITORY_PREPARATION.md`](REPOSITORY_PREPARATION.md).
+
 The goal is to prepare a clean, authoritative development workspace for the unified-layout work without losing the reasoning and experimental evidence behind it.
 
 ## How the audit was done

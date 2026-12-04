@@ -123,11 +123,13 @@ These are **helpers in `docs/unified_layout/`, not library APIs.** They use only
 | `examples/eltwise_add_with_l2_dist.py` | Upstream `eltwise_add_with_l2` with the layout supplying every L2↔L1 window |
 | `examples/gallery.py` | Renders `docs/explorer.html` |
 | `tests/` | Unit tests per layer, random-layout combination tests, and real-AIR tests (skipped without AIR) |
-| `docs/unified_layout/` | Spatial investigation: `REPORT.md`, `EXPLORER.md`, tests, emitted `mlir/`, exploratory scripts |
+| `docs/unified_layout/` | Unified-layout **experiments** (not library code); start at its [`README.md`](docs/unified_layout/README.md) |
 | `docs/FEATURES.md` | The feature list, kept current with each feature |
 | `docs/NESTED_LAYOUTS.md`, `docs/Machine_Learning_Layouts.md` | Prior-art studies |
-| `docs/RESEARCH_ROADMAP.md` | Research vision and experimental roadmap |
-| `HANDOFF.md` | Handoff notes and next tasks |
+| `docs/DEVELOPMENT.md` | Environment, test and regeneration commands, pitfalls |
+| `AGENTS.md` | Entry point for coding agents |
+| `docs/audit/` | Documentation audit and repository preparation report |
+| `docs/archive/` | Superseded plans and earlier design reviews |
 
 Semantics that v0 enforces:
 - **One primary owner per element.** Replicas hold copies, and `owned_region` is `None` on a replica.
@@ -155,7 +157,7 @@ with air.herd(air_backend.herd_space(view), shape=(2,)) as h:
 
 ## How it compares
 
-This comparison is based on our reading of these projects, not on running them, so treat the entries for the other three as approximate.
+This comparison is based on our reading of these projects, not on running them, so treat the entries for the other three as approximate. A later study ([`docs/NESTED_LAYOUTS.md`](docs/NESTED_LAYOUTS.md)) could not find public sources under the names PartTensor and Spensor.
 
 | Capability | **distlayout** | **LEGO** | **PartTensor** | **Spensor** |
 |---|---|---|---|---|
@@ -387,6 +389,8 @@ That's the decision a PartTensor `get_slice` makes. It's checked against brute f
 python3 examples/gallery.py          # writes docs/explorer.html, open it in a browser
 ```
 
+`docs/explorer.html` is generated, and rebuilding it needs MLIR-AIR (without it, give another output path). The page has three tabs; the **Spatial layout (AIR)** and **Data · compute · placement** tabs show [experiments](docs/unified_layout/README.md), not library features. The rest of this section describes the Data layout tab.
+
 `docs/explorer.html` is one self-contained page with no network or dependencies:
 
 - **Presets:** Block, Block + replicate, Uneven, Replicate, 2-D block, Transposed mapping, 2-D halo, Cyclic, Block-cyclic, Skew, Tile split, Rank split k=1 / k=4, Refine 1-D, Irregular: block of ids / BFS partition / renumbered (with a ④ graph view of the mesh), PartTensor-style rectangles, a **4. Nested** group (`nest` and layout trees, one tree that is too big for L1), eltwise_add.
@@ -416,7 +420,7 @@ The checks:
 - the explorer's JavaScript port;
 - real `air.api` builds.
 
-Metamorphic tests check that two spellings of one layout own the same elements: refine twice vs once, any 1-D layout as an owner array, the cyclic family, transposed placements. Irregular tests cross 6 row layouts × 6 x layouts on random sparse patterns, checking the inspector against brute force, SpMV against the dense product, and the AIR gather by replay. The suite runs about 1,600 cases in about 15 s.
+Metamorphic tests check that two spellings of one layout own the same elements: refine twice vs once, any 1-D layout as an owner array, the cyclic family, transposed placements. Irregular tests cross 6 row layouts × 6 x layouts on random sparse patterns, checking the inspector against brute force, SpMV against the dense product, and the AIR gather by replay. The suite has about 1,950 cases and runs in about 20 s; without AIR and a browser, about 300 of them skip. Commands for every test category are in [`docs/DEVELOPMENT.md`](docs/DEVELOPMENT.md).
 
 ### Unit tests
 

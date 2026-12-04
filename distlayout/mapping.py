@@ -14,7 +14,8 @@ v0 rule set, kept deliberately strict so every PE's role is explicit:
   read-only replicas.
 * A grid axis that is neither placed nor replicated is an error.
 
-Several partitions per PE (cyclic, overdecomposition) is a later extension.
+These rules are for ``Map``. Several partitions per PE (cyclic, overdecomposition) are expressed with
+``OwnerMap`` or ``TableMap``.
 """
 
 from __future__ import annotations
