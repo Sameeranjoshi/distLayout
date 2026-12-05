@@ -117,7 +117,7 @@ a.mapping.destination == c.mapping.destination      # True: one worker space
 |---|---|---|
 | `Layout(cut, map, level=, inner=, overrides=, pieces=)` | `tree` | One level of the hierarchy; `inner` is the next level |
 | `bind_tree(source, layout)` | `tree` | Returns a `TreeView`; `tree.layout` is `layout` itself, a node's `view.layout` its leaf layout (a copy without `inner` / `overrides`) |
-| `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_index`, `global_index`, `classes`, `fit`, `flatten`, `validate` |
+| `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_shape`, `local_index`, `global_index` (a path may stop at any level), `subtree`, `classes`, `fit`, `flatten`, `validate` |
 | `Fit` | `tree` | One memory level: the fullest memory on it, and what it would take to fit (from `TreeView.fit`) |
 
 ### 6. Irregular partitions (category 3)
@@ -294,10 +294,72 @@ tree.classes()                               # 2 distinct inner layouts: what a 
 tree.fit({"L2": 512 * 1024, "L1": 64 * 1024}, element_bytes=4)   # bytes needed vs available, per level
 ```
 
-- Each node is an ordinary view over its parent's piece, so any cut or mapping works at any node, at any depth. A PE is a path, one coordinate per level.
-- `inner` goes in every piece and `overrides` replaces it in the pieces it names; with no `inner`, `overrides` names them all.
+- Each node is an ordinary view over its parent's piece, so any cut or mapping works at any node, at any depth. A worker is a path, one worker coordinate per level; a path may stop at any level.
+- `inner` goes in every piece and `overrides` replaces it in the pieces it names; with no `inner`, `overrides` names them all. Overrides are keyed by piece, so they follow the region when the parent's map changes.
+- `level` is a label: `fit` reads it as a capacity key; nothing else interprets it.
 - `flatten()` turns a tree with one inner layout per level into the `nest` view, so the AIR backend takes it today. Trees with overrides are not emitted to AIR yet.
 - Limits: a PE that holds several pieces cannot have inner layouts, and `fit` counts one tensor without halos.
+
+#### Hierarchy and coordinates
+
+`examples/hierarchy.py` binds the 12x8 PE array as a domain: four 6x4 segment pieces on a 2x2 grid of segment workers, and inside each, six 2x2 herd pieces on a 3x2 grid of herd workers. Each level changes on its own with `dataclasses.replace`; the other level is the same object:
+
+```python
+segments = Layout(Decomposition(Block(0, 2), Block(1, 2)), Map(Grid((2, 2)), {0: 0, 1: 1}), level="segment")
+herds    = Layout(Decomposition(Block(0, 3), Block(1, 2)), Map(Grid((3, 2)), {0: 0, 1: 1}), level="herd")
+tree = bind_tree(DataSource(None, (12, 8)), replace(segments, inner=herds))
+
+tree.primary_owner((9, 6))                 # ((1, 1), (1, 1)): segment worker, then herd worker
+tree.held_regions(((1, 1),))               # (Box((6, 4), (6, 4)),)  an interior worker: the segment region
+tree.local_index((9, 6), ((1, 1),))        # (3, 2)          segment-local
+tree.local_index((9, 6), ((1, 1), (1, 1))) # (1, 0)          herd-local
+tree.subtree(((1, 1),))                    # the herd tree of that segment, in its own zero-based frame
+
+replace(tree.layout, map=OwnerMap(Grid((2, 2)), {0: "1 - t0", 1: "t1"}))   # segment map only
+replace(tree.layout, inner=replace(herds, map=...))                         # herd map only
+replace(tree.layout, inner=Layout(other_cut, other_map))                    # herd cut only
+replace(tree.layout, overrides={(1, 0): columns})                           # one parent piece only
+```
+
+Pieces are not workers. The segment map sends piece `(b0, b1)` to a worker coordinate; after the map `{0: "1 - t0", 1: "t1"}` the left half of the array belongs to worker `10`:
+
+```
+segment piece of each PE                   segment worker after the swap
+ 00 00 00 00 00 00 | 10 10 10 10 10 10      10 10 10 10 10 10 | 00 00 00 00 00 00
+ ...                                        ...
+--------------------------------------     --------------------------------------
+ 01 01 01 01 01 01 | 11 11 11 11 11 11      11 11 11 11 11 11 | 01 01 01 01 01 01
+```
+
+A remapped parent moves its children with it: in the segment's own frame every herd keeps its region, while its global region moves to the segment's new piece. Element `(9, 6)` with the segment swap and a herd rotation `{0: "(t0 + 1) mod 3", 1: "t1"}`:
+
+```
+  .  . :  .  . :  .  . |  +  + :  +  + :  +  +       '*' the element
+  .  . :  .  . :  .  . |  +  + :  +  + :  +  +       'o' its herd
+..............................................       '+' its segment
+  .  . :  .  . :  .  . |  +  + :  o  * :  +  +
+  .  . :  .  . :  .  . |  +  + :  o  o :  +  +       (lower half of the array)
+
+root frame      global (9, 6)
+segment level   piece (1, 1) -> worker (0, 1); segment-local (3, 2)
+herd level      piece (1, 1) -> worker (2, 1); herd-local (1, 0)
+path            ((0, 1), (2, 1))
+flattened       piece (4, 3) -> worker (0, 1, 2, 1)
+```
+
+Five coordinate systems, never interchangeable even when the numbers agree:
+
+| System | Example for `(9, 6)` | Where |
+|---|---|---|
+| Element coordinates of the tree's frame (root-global; a `subtree`'s piece) | `(9, 6)` | `primary_owner`, `held_regions`, `global_index` |
+| Piece-local element coordinates | `(3, 2)` in its segment, `(1, 0)` in its herd | `local_index`, a child's frame |
+| Piece coordinates of a level | segment `(1, 1)`, herd `(1, 1)` | `view.partition_of`, `children`, `overrides` |
+| Worker coordinates of a level (a path) | `((0, 1), (2, 1))` | paths, `holders` |
+| Flat coordinates (uniform trees) | piece `(4, 3)`, worker `(0, 1, 2, 1)` | `flatten()` |
+
+- A leaf path concatenated is the flat worker coordinate, and `paths()` follows the flat grid's C order, so a linear worker id is mixed radix in C order (`11` here). The design record's x-fast ids are `linearize(coord, shape, "F")` per level (`6 * 2 + 5 = 17`). State the order whenever a linear id is used; neither is an AIR or hardware convention.
+- An interior path answers at its own level, whatever the levels below do. Replicated workers share one piece and one subtree. A worker with no piece holds `()`, and no path continues through it.
+- The footprints tile the array because the decomposition does. That is not a check of exclusive ownership, capacity or placement legality. A reserved row can be given to an explicit reserved worker (`tests/test_hierarchy.py`), as a representation only.
 
 #### How it compares
 

@@ -33,6 +33,7 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D27 | implemented (2026-12-04, 02) | Milestone 02 design approved: explicit `BoundMap` from `.on(source, destination=None)` (M3); endpoint rules R1–R3, R5 and strict R4 (M5); structure-preserving `Composed(parts)` with `flat()` for existing consumers (M7); mixed bound/unbound composition rules; flat `nest` / `to_attr` output. See the D27 entry. |
 | D28 | implemented (2026-12-04, 02) | Milestone 02 accepted: the four reported deviations approved; strict R4 kept at `bind` as a `ValueError` whose diagnostic says explicit association of named sources with partition domains belongs to milestone 03. See the D28 entry. |
 | D29 | implemented (2026-12-04, 03) | Milestone 03 accepted: `bind(source, layout)`, `Layout(pieces=)`, `view.layout`, static endpoint checks at construction, `Layout` stays in `tree.py`, no `view.destination`; Q1–Q4 accepted. See the D29 entries. |
+| D30 | implemented (2026-12-04, 04) | Milestone 04 accepted: worker paths at any level and `subtree(path)`; the five coordinate systems documented and tested; piece-keyed overrides; `level` a label; piece → worker direction kept; no legality claims. See the D30 entries. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -189,4 +190,24 @@ Mapping from earlier question lists:
 - **Deferred:** `nest` with a named-source map; `pieces` in `to_attr`, the explorer and AIR (serialization in 09).
 - **Approval:** the user, 2026-12-04 ("Accepted, with one minor validation requirement. M03 may proceed to commit and completion"). **Evidence:** the milestone 03 commit.
 - **Supersedes:** the "awaiting review" status of D29.
+
+### 2026-12-04 — D30: milestone 04 design approved with revisions, implemented
+
+- **Decision** (review IDs H1–H12, as revised): `Layout(inner=, overrides=)` stays the only hierarchical form (H1); path queries accept a worker at any level and `TreeView.subtree(path)` is added, with interior, replication, empty-worker and refusal behaviour tested (H2); five coordinate systems documented, mixed-radix ids stated with their order, no universal linear id (H3); overrides keyed by piece (H4); `level` a consumer-interpreted label (H5); maps stay piece → worker, no inverse storage (H6); footprints are piece regions, a reserved row is a representation by an explicit worker, no reservation or legality semantics (H7); open depth (H8); named-source `nest` deferred (H9); `dataclasses.replace` (H10); library example and arithmetic oracles (H11); stacked parents and flattening with overrides unsupported (H12).
+- **Alternatives:** the H1–H12 table in `04_hierarchy/TODO.md`.
+- **Approval:** design by the user, 2026-12-04 ("Approved with revisions. Proceed to implementation within the revised scope"); accepted in the entry below.
+- **Evidence:** the implementation record in `04_hierarchy/TODO.md`; `tests/test_hierarchy.py`; `examples/hierarchy.py`; the milestone 04 commit.
+- **Open decisions, resolution status (approved in the acceptance):** O04 resolved (node identity, parent-local versus global, enumeration, per-parent overrides); O15 resolved (a label); O16 hierarchy part resolved (herd coordinates stay with 08); O13 resolved for library semantics (piece → worker; logical → physical is a query); O19 resolved for the library (open depth; backend limits in 08); O05 and O17 partly: representation only, physical legality, holes and reservation remain with 05.
+- **Supersedes:** nothing.
+
+### 2026-12-04 — D30 accepted: milestone 04 implementation
+
+- **Decision:** the milestone 04 implementation is accepted without further changes. The explicit `ValueError` for an empty path replaces an incidental `IndexError`.
+- **Already supported before 04:** hierarchical layouts and binding; independent per-level decomposition and mapping; overrides; arbitrary depth; uniform-tree flattening.
+- **Introduced by 04:** interior worker-path queries; `TreeView.subtree(path)`; the explicit hierarchical coordinate contract; systematic validation and a library example of independent per-level control.
+- **Resolved:** O04; O15. **Resolved at the library abstraction level only:** O13 (backend orientation → 08; physical legality → 05), O19 (backend depth limits → 08). **Resolved for hierarchical coordinates only:** O16 (herd coordinates → 08). **Partly resolved:** O05 and O17 (representation only; holes, reservation, exclusivity and target legality → 05); O25 (spatial-hierarchy oracles ported to `tests/`; other experiment checks stay).
+- **Constraint:** spatial footprint queries are not evidence that a physical placement is legal or exclusive.
+- **Deferred:** the limitations listed in the acceptance section of `04_hierarchy/TODO.md`.
+- **Approval:** the user, 2026-12-04 ("Accepted. Proceed to commit and mark M04 complete"). **Evidence:** the milestone 04 commit.
+- **Supersedes:** the "proposed" status of D30.
 

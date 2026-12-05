@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 03 is complete; the next step is a roadmap review and the design questions for milestone 04 (04 is not authorized).
+**Next authorized action:** none. Milestone 04 is complete. Milestone 05 starts with an investigation of existing validation and placement functionality, when selected.
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -16,7 +16,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 01 domains/decomposition | **Complete** (2026-12-04; D16–D26) | [`01_domains_decomposition/TODO.md`](01_domains_decomposition/TODO.md), implementation record and acceptance; `tests/test_domains.py`; the milestone 01 commit |
 | 02 maps | **Complete** (2026-12-04; D27–D28) | [`02_maps/TODO.md`](02_maps/TODO.md), implementation record and acceptance; `tests/test_maps.py`; the milestone 02 commit |
 | 03 layout/binding | **Complete** (2026-12-04; D29) | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md), implementation record; `tests/test_layout_binding.py` |
-| 04 hierarchy | Not started; reconciled | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md) |
+| 04 hierarchy | **Complete** (2026-12-04; D30) | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md), implementation record and acceptance; `tests/test_hierarchy.py`; `examples/hierarchy.py`; the milestone 04 commit |
 | 05 verification/constraints | Not started; reconciled | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md) |
 | 06 transformations | Not started; reconciled | [`06_transformations/TODO.md`](06_transformations/TODO.md) |
 | 07 access/communication | Not started; reconciled | [`07_access_communication/TODO.md`](07_access_communication/TODO.md) |
@@ -30,14 +30,50 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Item | Belongs to |
 |---|---|
 | `UnevenBlock.bounds` is O(parts), so a view over k uneven parts costs O(k²) to build | future improvement, unscheduled (D26) |
-| `nest` refuses a map with a named source (`bind_tree` and `flatten` accept it) | future; with 04 if hierarchy needs it |
+| `nest` refuses a map with a named source (`bind_tree` and `flatten` accept it) | future; deferred by 04 (H9), no demonstrated need |
 | `pieces` not carried by `to_attr`, the explorer or AIR | 09 (serialization, explorer), 08 |
-| Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10) | O25, the milestone that promotes the experiment |
-| No exclusivity or footprint-shape validation for spatial layouts | 05 (representation in 04) |
+| Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10); the spatial-hierarchy oracles moved in 04 | O25, the milestone that promotes the experiment |
+| No exclusivity, capacity, holes, reservation or footprint legality for spatial layouts; 04 footprint queries are not legality evidence | 05 (representation in 04) |
+| A stacked parent piece with children is refused; a tree with overrides does not flatten | future, unscheduled (D30 H12) |
+| A 2-D `TableMap` does not bind, so a 2-D `OwnerMap` placement cannot be stored as its inverse | future, unscheduled |
+| Interior paths and `subtree` not in the explorer or `to_attr`; trees not emitted to AIR; AIR herd-coordinate convention and depth limits | 09, 08 |
 | No experimental AIR program has been executed; the placement-pass run behind `mlir/*placed.mlir` was not reverified (needs `air-opt`) | 08 |
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-04 — milestone 04 accepted
+
+- Commit / branch: the milestone 04 commit on `main` (not pushed).
+- Selected task and approved decisions: `04_hierarchy`; D30.
+- Status: complete.
+- Changed files: as in the implementation entry below, plus the acceptance in TODO, DECISIONS and this file.
+- Commands run (`notch165`, Python 3.12.12): see the acceptance section of `04_hierarchy/TODO.md`.
+- Known limitations: the deferred list in the acceptance section of `04_hierarchy/TODO.md`.
+- Proposed next task (not authorized): milestone 05 investigation of existing validation and placement functionality; no legality mechanism yet.
+
+### 2026-12-04 — milestone 04 implementation
+
+- Commit / branch: uncommitted, on `main` at `eb40d08`.
+- Selected task and approved decisions: `04_hierarchy`; H1–H12 as revised by the architecture review (D30 proposed).
+- Status: implemented; awaiting final architecture review.
+- Reused existing functionality: `Layout` trees, `overrides`, `bind_tree`, `TreeView` ownership queries, `flatten`, `fit`, `classes`, `linearize`, `dataclasses.replace`.
+- Changed files and rationale: see the implementation record in `04_hierarchy/TODO.md`.
+- Commands run (`notch165`, Python 3.12.12): `python3 -m pytest -q`: 2566 passed, 301 skipped; `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped; with the local MLIR-AIR build, Chrome and Playwright: 2650 passed, 274 skipped, 0 failed.
+- Examples: `examples/hierarchy.py`.
+- Known limitations: stacked parents with children; overrides do not flatten; no physical legality or reservation semantics (05); AIR coordinate conventions (08); the explorer does not use interior paths.
+- Proposed next task (not authorized): the final review, then a commit.
+
+### 2026-12-04 — milestone 04 design review
+
+- Commit / branch: uncommitted, on `main` at `eb40d08`.
+- Selected task: `04_hierarchy`, design review only. Approved decisions: none yet.
+- Status: in progress; proposal H1–H12 awaiting review.
+- Reused existing functionality: everything; no code changed.
+- Changed files: `04_hierarchy/TODO.md` (status, checklist, design review section), this file.
+- Commands run (`notch165`): read-only probes of `Layout`, `bind_tree`, `TreeView`, `nest`, `flatten`, `BoundMap.inverse`; `python3 -m pytest -q tests/test_tree.py tests/test_layout_binding.py docs/unified_layout/test_spatial_proto.py`: 130 passed.
+- Known limitations and decisions still open: H1–H12; O04, O13, O15, O16 (hierarchy), O17 (representation), O19.
+- Proposed next task (not authorized): implement the approved 04 scope.
 
 ### 2026-12-04 — milestone 03 accepted
 

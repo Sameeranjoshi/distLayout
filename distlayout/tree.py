@@ -6,8 +6,10 @@ each node is an ordinary :class:`DistributedView` over its parent's piece, in
 that piece's own coordinates, so any cut or mapping works at any node and each
 piece can have its own inner layout.
 
-A PE is named by its path, one coordinate per level from the root:
-``((0, 1), (3,))`` is PE 3 of the piece at outer PE (0, 1).
+A worker is named by its path, one worker coordinate per level from the root:
+``((0, 1), (3,))`` is worker 3 of the piece at outer worker (0, 1), and
+``((0, 1),)`` is that outer worker itself. Coordinate systems are listed in
+:class:`TreeView`.
 
     Layout(cut, map, level, inner)                  a value, tied to no data
     bind(data, layout)       -->  DistributedView   a leaf layout on a real shape
@@ -35,8 +37,12 @@ class Layout:
 
     ``inner`` goes inside every piece, and ``overrides`` ``{piece: Layout}`` replaces
     it in the pieces it names; without ``inner`` it must name them all. With neither,
-    this node is a leaf. ``level`` names the memory that holds this node's pieces
-    (``"L2"``, ``"L1"``); only :meth:`TreeView.fit` reads it.
+    this node is a leaf. ``level`` is a label for this level, which consumers may
+    interpret: :meth:`TreeView.fit` reads it as the key of a capacity (a memory
+    such as ``"L2"``, or any name such as ``"segment"``); nothing else reads it.
+
+    ``overrides`` are keyed by piece (the coordinates of ``cut``), not by worker:
+    an override belongs to a region and follows it when ``map`` changes.
 
     ``pieces`` names the partition domain of ``cut`` (not the cut, not the map),
     so a map with a named source can be used. Construction checks what needs no
@@ -94,6 +100,29 @@ class TreeView:
     :func:`bind_tree`. ``view.layout`` is the leaf layout of this node alone: the
     same object for a leaf, and for a node with ``inner`` / ``overrides`` a copy
     without them, so it can be bound again with :func:`~distlayout.view.bind`.
+
+    Coordinate systems (equal numbers in two of them mean nothing):
+
+    1. *Element coordinates of this tree's frame*: the domain bound at the root
+       ("root-global"), or, for a :meth:`subtree`, the piece it was bound to.
+    2. *Piece-local element coordinates*: offsets inside one piece; a child is
+       bound to its parent piece's size, zero-based, so these are the child's frame.
+    3. *Piece coordinates* of a level: the ids of its ``cut``; ``children`` and
+       ``overrides`` are keyed by them.
+    4. *Worker coordinates* of a level: points of its map's grid. A path is one
+       worker coordinate per level, from the root; it may stop at any level.
+    5. *Flat coordinates* (:meth:`flatten`): the merged cuts and the concatenated
+       grid. For a uniform tree a leaf path concatenated is the flat worker
+       coordinate, and :meth:`paths` follows the flat grid's C order (last
+       coordinate fastest), so a linear id is mixed radix in C order. Flat piece
+       coordinates are not the per-level piece coordinates.
+
+    Path queries (``held_regions``, ``local_shape``, ``local_index``,
+    ``global_index``) answer for the worker the path ends at, at that worker's
+    level, whatever the levels below it do: what it holds, in this tree's frame,
+    and offsets inside it. A replicated worker shares its piece, and so its
+    subtree, with the other copies. A worker holding nothing answers like a leaf
+    worker holding nothing, and no path continues through it.
     """
 
     def __init__(self, view: DistributedView, layout: Layout) -> None:
@@ -149,37 +178,67 @@ class TreeView:
                 for rest in self.children[pid].paths():
                     yield (pe,) + rest
 
-    # -- one leaf PE --------------------------------------------------------
+    # -- one worker, at any level ------------------------------------------
 
-    def _leaf(self, path: Path) -> Tuple["TreeView", Coord, Index]:
-        """The leaf node on ``path``, its PE, and where the leaf's region starts globally."""
-        node, offset = self, (0,) * len(self.view.shape)
-        for pe in path[:-1]:
-            if not node.children:
-                raise ValueError(f"path {path} goes below a leaf")
-            pid = node.view.partition_at(pe)
-            shift = node.view.partition_region(pid).offset
-            node, offset = node.children[pid], tuple(o + s for o, s in zip(offset, shift))
-        if node.children:
-            raise ValueError(f"path {path} stops above a leaf")
-        return node, path[-1], offset
+    def _below(self, worker: Coord, path: Path, depth: int) -> "TreeView":
+        """The child tree inside ``worker`` of this node, reached at ``depth`` of ``path``."""
+        if not self.children:
+            raise ValueError(f"path {path} goes below a leaf: worker {worker} at depth {depth} has no subtree")
+        pieces = self.view.pieces_at(worker)
+        if not pieces:
+            raise ValueError(f"path {path}: worker {worker} at depth {depth} holds no piece, so nothing lies below it")
+        return self.children[pieces[0]]            # one piece: a node with children is never stacked
+
+    def _walk(self, path: Path) -> Tuple["TreeView", Coord, Index]:
+        """The node the last worker of ``path`` belongs to, that worker, and the node's origin in this frame."""
+        if len(path) == 0:
+            raise ValueError("a path names at least one worker, one coordinate per level; use subtree(()) for the root")
+        node = self
+        offset = (0,) * len(self.view.shape)
+        for depth in range(len(path) - 1):
+            worker = node.view.grid.check(path[depth])
+            child = node._below(worker, path, depth)
+            shift = node.view.partition_region(node.view.partition_at(worker)).offset
+            offset = tuple(o + s for o, s in zip(offset, shift))
+            node = child
+        return node, node.view.grid.check(path[-1]), offset
+
+    def subtree(self, path: Path) -> "TreeView":
+        """The tree inside the worker ``path`` ends at; ``subtree(())`` is this tree.
+
+        Its frame is that worker's piece, zero-based (coordinate system 2), and
+        its paths start at the next level. Replicated workers share one subtree.
+        ``ValueError`` when the worker is at a leaf level or holds no piece.
+        """
+        node = self
+        for depth in range(len(path)):
+            worker = node.view.grid.check(path[depth])
+            node = node._below(worker, path, depth)
+        return node
 
     def held_regions(self, path: Path) -> Tuple[Box, ...]:
-        """What this leaf PE stores, in global coordinates."""
-        node, pe, offset = self._leaf(path)
-        return tuple(Box(tuple(a + b for a, b in zip(r.offset, offset)), r.size) for r in node.view.held_regions(pe))
+        """What the worker ``path`` ends at holds, at its level, in this tree's frame."""
+        node, worker, offset = self._walk(path)
+        out = []
+        for region in node.view.held_regions(worker):
+            out.append(region.shift(offset))
+        return tuple(out)
 
     def local_shape(self, path: Path) -> Index:
-        node, pe, _ = self._leaf(path)
-        return node.view.local_shape(pe)
+        node, worker, _ = self._walk(path)
+        return node.view.local_shape(worker)
 
     def local_index(self, index: int | Sequence[int], path: Path) -> Index:
-        node, pe, offset = self._leaf(path)
-        return node.view.local_index(tuple(i - o for i, o in zip(as_index(index), offset)), pe)
+        """Where element ``index`` (this tree's frame) is inside the worker ``path`` ends at."""
+        node, worker, offset = self._walk(path)
+        inside = tuple(i - o for i, o in zip(as_index(index), offset))
+        return node.view.local_index(inside, worker)
 
     def global_index(self, local: int | Sequence[int], path: Path) -> Index:
-        node, pe, offset = self._leaf(path)
-        return tuple(i + o for i, o in zip(node.view.global_index(local, pe), offset))
+        """The element (this tree's frame) at offset ``local`` of the worker ``path`` ends at."""
+        node, worker, offset = self._walk(path)
+        inside = node.view.global_index(local, worker)
+        return tuple(i + o for i, o in zip(inside, offset))
 
     # -- the tree as a whole ------------------------------------------------
 

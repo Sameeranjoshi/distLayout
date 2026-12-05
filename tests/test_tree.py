@@ -151,9 +151,8 @@ def test_several_pieces_on_one_pe_with_inner_layouts_are_refused():
         bind_tree(Buf(8), Layout(*cyclic(8, 2), inner=Layout(*cyclic(1, 1))))
 
 
-def test_path_must_reach_a_leaf():
-    with pytest.raises(ValueError, match="leaf"):
-        mixed().held_regions(((0, 0),))
+def test_path_may_stop_at_any_level_but_not_go_below_a_leaf():
+    assert mixed().held_regions(((0, 0),)) == (Box((0, 0), (8, 8)),)     # an interior worker (milestone 04)
     with pytest.raises(ValueError, match="leaf"):
         mixed().held_regions(((0, 0), (0, 0), (0,)))
 
