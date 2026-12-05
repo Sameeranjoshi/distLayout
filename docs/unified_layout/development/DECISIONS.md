@@ -34,6 +34,7 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D28 | implemented (2026-12-04, 02) | Milestone 02 accepted: the four reported deviations approved; strict R4 kept at `bind` as a `ValueError` whose diagnostic says explicit association of named sources with partition domains belongs to milestone 03. See the D28 entry. |
 | D29 | implemented (2026-12-04, 03) | Milestone 03 accepted: `bind(source, layout)`, `Layout(pieces=)`, `view.layout`, static endpoint checks at construction, `Layout` stays in `tree.py`, no `view.destination`; Q1–Q4 accepted. See the D29 entries. |
 | D30 | implemented (2026-12-04, 04) | Milestone 04 accepted: worker paths at any level and `subtree(path)`; the five coordinate systems documented and tested; piece-keyed overrides; `level` a label; piece → worker direction kept; no legality claims. See the D30 entries. |
+| D31 | implemented (2026-12-05, 05) | Milestone 05 accepted within its revised scope: opt-in spatial placement checks `placement_problems` / `check_placement` with `PlacementProblem`; selectable exclusive, rectangular and occupied constraints; generic validity unchanged; cross-layout compatibility moved to 07. See the D31 entries. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -211,3 +212,19 @@ Mapping from earlier question lists:
 - **Approval:** the user, 2026-12-04 ("Accepted. Proceed to commit and mark M04 complete"). **Evidence:** the milestone 04 commit.
 - **Supersedes:** the "proposed" status of D30.
 
+### 2026-12-05 — D31: milestone 05 design approved with revisions, implemented
+
+- **Decision** (review IDs V1–V10, as revised): generic validity (constructors, `bind`, `validate`) unchanged; spatial legality is opt-in (V1); a layout is read as a placement under the H6 orientation, physical domain → logical workers, with no role field (V2); `exclusive` counts each view's effective holders per nonempty piece, at every node (V3); `rectangular` is a selectable constraint, rectangular stacking accepted, empty footprints never a problem (V4); `occupied` off by default (V5); one-owner invariant kept, holes and reservation not resolved (V6); `distlayout/spatial.py` with `PlacementProblem(rule, path, level, detail)`, `placement_problems` and `check_placement`, options `require_exclusive=True, require_rectangular=True, require_occupied=False`, stable rule ids (V7); memory capacity stays with `fit`, spatial size bounds deferred (V8); target legality in 08 (V9); cross-layout compatibility and compute replication deferred, recorded as incomplete parts of 05's objective (V10).
+- **Alternatives:** rules inside `validate` (rejected: data replication is legal); a role field (excluded); structural replicated-extent check (equivalent today, not relied on); refusing all stacking; idle workers refused by default; an unowned sentinel or `reserved=` parameter; plain strings or raise-only diagnostics.
+- **Approval:** design by the user, 2026-12-05 ("Approved with revisions"); accepted in the entry below.
+- **Evidence:** the implementation record in `05_verification_constraints/TODO.md`; `tests/test_spatial_legality.py`; `examples/spatial_legality.py`; the milestone 05 commit.
+- **Open decisions, status (approved in the acceptance):** O06 resolved for spatial placement constraints and their diagnostics (role-specific constraints for data/compute compatibility remain with 07); O05 legality part resolved for hardware-independent constraints only (target legality → 08); O17 stays partly resolved (representation by domain choice or explicit worker; arbitrary holes and target-aware reservation deferred); O24 untouched.
+- **Supersedes:** nothing.
+
+### 2026-12-05 — D31 accepted: milestone 05 implementation
+
+- **Decision:** the milestone 05 implementation is accepted within its revised scope, without API changes: opt-in `placement_problems` / `check_placement`; independently selectable exclusive, rectangular and occupied constraints; exclusivity from each view's effective holders, not from map implementations; rectangular stacking and idle workers allowed by default; empty pieces and extent-one replication handled; representative paths for shared subtrees; one semantics for flat views and trees; `PlacementProblem` diagnostics. Cost wording corrected: per distinct node, linear in workers plus piece-to-worker holder associations; no physical element is enumerated.
+- **Revised scope versus original objective:** the revised scope is complete; 05's original objective is not. Not done: cross-layout compatibility and access-dependent legality → 07; target-specific spatial restrictions and capacity → 08; arbitrary holes and target-aware reservation → O17 (unresolved); compute replication → O24 (unresolved); explorer integration → 09.
+- **Status:** O05, O06 and O17 are not fully resolved: O05 for hardware-independent constraints only; O06 for spatial placement constraints and diagnostics only; O17 partly (representation only). O24 untouched.
+- **Approval:** the user, 2026-12-05 ("Accepted. Proceed to commit and mark M05 complete within the revised scope"). **Evidence:** the milestone 05 commit.
+- **Supersedes:** the "proposed" status of D31.

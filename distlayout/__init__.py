@@ -15,6 +15,7 @@ from .irregular import (CSRPattern, GhostSchedule, bfs_partition, block_partitio
 from .layouts import block_cyclic, cyclic, nest, refine, skew
 from .mapping import Grid, IndexMap, Map, Mapping, OwnerMap, Replicate, TableMap
 from .region import Box, Domain, IndexSet, delinearize, linearize
+from .spatial import PlacementProblem, check_placement, placement_problems
 from .tree import Fit, Layout, TreeView, bind_tree
 from .view import DataSource, DistributedView, MaterializationPlan, Transfer, bind
 
@@ -27,6 +28,7 @@ __all__ = [
     "block_partition", "random_partition", "bfs_partition", "renumber", "grid_graph",
     "scatter", "gather", "exchange", "spmv", "rectangle_fetch",
     "Layout", "TreeView", "Fit", "bind_tree",
+    "PlacementProblem", "placement_problems", "check_placement",
     "Box", "IndexSet", "Domain", "linearize", "delinearize",
     "DataSource", "DistributedView", "MaterializationPlan", "Transfer", "bind",
 ]

@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 04 is complete. Milestone 05 starts with an investigation of existing validation and placement functionality, when selected.
+**Next authorized action:** none. Milestone 05 is complete within its revised scope. Milestone 06 starts with an inventory of existing replacement capabilities (`dataclasses.replace`, `Composed.replace`, hierarchy overrides), when selected.
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -17,7 +17,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 02 maps | **Complete** (2026-12-04; D27–D28) | [`02_maps/TODO.md`](02_maps/TODO.md), implementation record and acceptance; `tests/test_maps.py`; the milestone 02 commit |
 | 03 layout/binding | **Complete** (2026-12-04; D29) | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md), implementation record; `tests/test_layout_binding.py` |
 | 04 hierarchy | **Complete** (2026-12-04; D30) | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md), implementation record and acceptance; `tests/test_hierarchy.py`; `examples/hierarchy.py`; the milestone 04 commit |
-| 05 verification/constraints | Not started; reconciled | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md) |
+| 05 verification/constraints | **Complete within revised scope** (2026-12-05; D31); cross-layout compatibility moved to 07 | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md), implementation record and acceptance; `tests/test_spatial_legality.py`; `examples/spatial_legality.py`; the milestone 05 commit |
 | 06 transformations | Not started; reconciled | [`06_transformations/TODO.md`](06_transformations/TODO.md) |
 | 07 access/communication | Not started; reconciled | [`07_access_communication/TODO.md`](07_access_communication/TODO.md) |
 | 08 AIR Python | Not started; reconciled | [`08_air_python/TODO.md`](08_air_python/TODO.md) |
@@ -33,7 +33,10 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | `nest` refuses a map with a named source (`bind_tree` and `flatten` accept it) | future; deferred by 04 (H9), no demonstrated need |
 | `pieces` not carried by `to_attr`, the explorer or AIR | 09 (serialization, explorer), 08 |
 | Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10); the spatial-hierarchy oracles moved in 04 | O25, the milestone that promotes the experiment |
-| No exclusivity, capacity, holes, reservation or footprint legality for spatial layouts; 04 footprint queries are not legality evidence | 05 (representation in 04) |
+| Spatial checks are hardware-independent only (exclusive, rectangular, occupied; D31): no target restrictions, spatial size bounds or capacity with halos | 08 |
+| Cross-layout compatibility (data and compute layouts on one worker grid) and access-dependent legality; part of 05's original objective | 07 |
+| Arbitrary holes inside a domain and target-aware reservation (O17); compute replication (O24) | unresolved, unscheduled |
+| Placement problems not shown in the explorer | 09 |
 | A stacked parent piece with children is refused; a tree with overrides does not flatten | future, unscheduled (D30 H12) |
 | A 2-D `TableMap` does not bind, so a 2-D `OwnerMap` placement cannot be stored as its inverse | future, unscheduled |
 | Interior paths and `subtree` not in the explorer or `to_attr`; trees not emitted to AIR; AIR herd-coordinate convention and depth limits | 09, 08 |
@@ -41,6 +44,39 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-05 — milestone 05 accepted
+
+- Commit / branch: the milestone 05 commit on `main` (not pushed).
+- Selected task and approved decisions: `05_verification_constraints`; D31.
+- Status: complete within the revised scope; the original objective's cross-layout compatibility moved to 07.
+- Changed files: as in the implementation entry below, plus the cost wording and the acceptance in TODO, DECISIONS and this file.
+- Commands run (`notch165`, Python 3.12.12): see the acceptance section of `05_verification_constraints/TODO.md`.
+- Known limitations: the "not done" list in that acceptance section.
+- Proposed next task (not authorized): milestone 06 inventory of existing replacement capabilities; no new replacement API assumed.
+
+### 2026-12-05 — milestone 05 implementation
+
+- Commit / branch: uncommitted, on `main` at `bcd07c6`.
+- Selected task and approved decisions: `05_verification_constraints`; V1–V10 as revised by the architecture review (D31 proposed).
+- Status: implemented; awaiting final architecture review. Completion gate met for spatial placement constraints only; cross-layout compatibility is not done.
+- Reused existing functionality: `TreeView` (children, levels), `DistributedView.pieces_at` / `held_regions` / `partition_region` / `mapping.pes_of`, `Box`; `validate`, `fit`, `is_bijective` unchanged.
+- Changed files and rationale: see the implementation record in `05_verification_constraints/TODO.md`.
+- Commands run (`notch165`, Python 3.12.12): `python3 -m pytest -q`: 2590 passed, 301 skipped; `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped; with the local MLIR-AIR build, Chrome and Playwright: 2674 passed, 274 skipped, 0 failed.
+- Examples: `examples/spatial_legality.py`.
+- Known limitations: cross-layout compatibility (07); spatial size bounds and target legality (08); holes and reservation (O17 partial); compute replication (O24); the explorer does not show placement problems.
+- Proposed next task (not authorized): the final review, then a commit.
+
+### 2026-12-04 — milestone 05 design review
+
+- Commit / branch: uncommitted, on `main` at `bcd07c6`.
+- Selected task: `05_verification_constraints`, design review only. Approved decisions: none yet.
+- Status: in progress; proposal V1–V10 awaiting review.
+- Reused existing functionality: everything; no code changed.
+- Changed files: `05_verification_constraints/TODO.md` (status, checklist, design review section), this file.
+- Commands run (`notch165`): read-only probes of `bind`, `bind_tree`, `validate`, `holders`, `held_regions`, `fit`, `is_bijective` on replicated, stacked, idle, reserved, uneven and hierarchical cases.
+- Known limitations and decisions still open: V1–V10; O05, O06, O17, O24.
+- Proposed next task (not authorized): implement the approved 05 scope.
 
 ### 2026-12-04 — milestone 04 accepted
 

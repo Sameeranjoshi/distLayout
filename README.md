@@ -119,6 +119,8 @@ a.mapping.destination == c.mapping.destination      # True: one worker space
 | `bind_tree(source, layout)` | `tree` | Returns a `TreeView`; `tree.layout` is `layout` itself, a node's `view.layout` its leaf layout (a copy without `inner` / `overrides`) |
 | `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_shape`, `local_index`, `global_index` (a path may stop at any level), `subtree`, `classes`, `fit`, `flatten`, `validate` |
 | `Fit` | `tree` | One memory level: the fullest memory on it, and what it would take to fit (from `TreeView.fit`) |
+| `placement_problems(layout, require_exclusive=True, require_rectangular=True, require_occupied=False)` | `spatial` | A bound tree or view read as a placement (PE domain → logical workers): the selected rules it breaks, as `PlacementProblem(rule, path, level, detail)` records |
+| `check_placement(layout, ...)` | `spatial` | The same, raising `ValueError` that lists every problem |
 
 ### 6. Irregular partitions (category 3)
 
@@ -359,7 +361,42 @@ Five coordinate systems, never interchangeable even when the numbers agree:
 
 - A leaf path concatenated is the flat worker coordinate, and `paths()` follows the flat grid's C order, so a linear worker id is mixed radix in C order (`11` here). The design record's x-fast ids are `linearize(coord, shape, "F")` per level (`6 * 2 + 5 = 17`). State the order whenever a linear id is used; neither is an AIR or hardware convention.
 - An interior path answers at its own level, whatever the levels below do. Replicated workers share one piece and one subtree. A worker with no piece holds `()`, and no path continues through it.
-- The footprints tile the array because the decomposition does. That is not a check of exclusive ownership, capacity or placement legality. A reserved row can be given to an explicit reserved worker (`tests/test_hierarchy.py`), as a representation only.
+- The footprints tile the array because the decomposition does. That is not a check of exclusive ownership, capacity or placement legality (see the next section). A reserved row can be given to an explicit reserved worker (`tests/test_hierarchy.py`), as a representation only.
+
+#### Reading a layout as a placement: spatial checks
+
+A layout is a placement when its domain is physical resources (PEs) and its map's grid is logical workers. The same objects are also legal data layouts, where a replicated piece is a copy and two pieces on one worker are a stack. So spatial constraints are opt-in, chosen by the caller, and never change a layout:
+
+```
+generic layout validity        constructors, bind, validate()
+        |
+selected spatial constraints   placement_problems / check_placement
+        |
+target-specific legality       AIR limits (milestone 08; not checked)
+```
+
+```python
+from distlayout import placement_problems, check_placement
+
+view = bind(pe_array, Layout(cut, Map(Grid((2, 2, 2)), {0: 0, 1: 1}, replicate=[2]), level="segment"))
+view.validate()                         # fine: a legal data layout, every piece has a copy
+placement_problems(view)
+# (PlacementProblem(rule='exclusive', path=(), level='segment',
+#                   detail='4 of 4 pieces have several holders; piece (0, 0) is held by (0, 0, 0), (0, 0, 1)'),)
+placement_problems(diagonal_stack, require_rectangular=False)   # () : the same layout, another constraint choice
+check_placement(tree, require_occupied=True)                    # ValueError listing every problem
+```
+
+| Rule (`require_...` default) | Problem when | `path` names |
+|---|---|---|
+| `exclusive` (on) | a nonempty piece has several holders at some node, so some PE has two worker paths | the node: `()` the root, else the worker whose subtree it is |
+| `rectangular` (on) | a worker's nonempty pieces do not form one box (stacking corner to corner); side-by-side stacking is fine | the worker; boxes in the root frame |
+| `occupied` (off) | a worker holds no PE (idle, or only empty pieces) | the worker |
+
+- Exclusivity reads each view's own holder relation, so it holds for every map form (`Map`, `OwnerMap`, `TableMap`, `BoundMap`, `Composed`); a replicated axis of extent 1 holds no copy and is fine. No PE is enumerated: each distinct node costs its workers plus its piece-to-worker holder associations (replicas included).
+- A shared subtree (under replicated workers) is checked once and reported under the primary holder of its piece: a representative path, not every affected path.
+- The defaults are the current exclusive, rectangular convention, not laws of spatial layouts. Holes stay outside the bound domain or on an explicit worker; there is no reservation semantics. Passing the checks is not AIR legality.
+- Example: [`examples/spatial_legality.py`](examples/spatial_legality.py) draws each case. Tests: `tests/test_spatial_legality.py`.
 
 #### How it compares
 

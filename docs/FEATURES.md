@@ -68,6 +68,9 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Per-level capacity check (`fit`, no halos yet) | ✅ | ✅ | ❌ |
 | Worker paths at any level: interior-worker regions and local / global coordinates, `subtree(path)` | ✅ | ❌ | — |
 | Hierarchy coordinate contract (five coordinate systems, piece-keyed overrides, flat correspondence, explicit linear order), tested on the 12x8 example | ✅ | — | — |
+| Spatial placement checks (`placement_problems`, `check_placement`): exclusive, rectangular, occupied, opt-in and selectable, on flat views and trees | ✅ | ❌ | — |
+| Spatial size or capacity bounds per level (e.g. herd shape limits), target placement limits | ❌ (memory capacity: `fit`) | ❌ | ❌ |
+| Cross-layout compatibility (data and compute layouts on one worker grid) | ❌ | ❌ | ❌ |
 | Planning requests across a tree | ❌ | ❌ | ❌ |
 | An inner layout across a PE's whole stack of pieces | ⚠️ write the owner map by hand | ✅ | ✅ |
 | Several tensors assigned together (whole tensors as pieces) | ❌ | ❌ | ❌ |
