@@ -35,6 +35,7 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D29 | implemented (2026-12-04, 03) | Milestone 03 accepted: `bind(source, layout)`, `Layout(pieces=)`, `view.layout`, static endpoint checks at construction, `Layout` stays in `tree.py`, no `view.destination`; Q1–Q4 accepted. See the D29 entries. |
 | D30 | implemented (2026-12-04, 04) | Milestone 04 accepted: worker paths at any level and `subtree(path)`; the five coordinate systems documented and tested; piece-keyed overrides; `level` a label; piece → worker direction kept; no legality claims. See the D30 entries. |
 | D31 | implemented (2026-12-05, 05) | Milestone 05 accepted within its revised scope: opt-in spatial placement checks `placement_problems` / `check_placement` with `PlacementProblem`; selectable exclusive, rectangular and occupied constraints; generic validity unchanged; cross-layout compatibility moved to 07. See the D31 entries. |
+| D32 | implemented (2026-12-05, 06) | Milestone 06 accepted as consolidation: no transformation API; replacement, permutation and refinement through existing mechanisms with a stated contract; a `Layout` owns its `overrides` container (copied when built), the only new library behaviour. See the D32 entries. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -228,3 +229,23 @@ Mapping from earlier question lists:
 - **Status:** O05, O06 and O17 are not fully resolved: O05 for hardware-independent constraints only; O06 for spatial placement constraints and diagnostics only; O17 partly (representation only). O24 untouched.
 - **Approval:** the user, 2026-12-05 ("Accepted. Proceed to commit and mark M05 complete within the revised scope"). **Evidence:** the milestone 05 commit.
 - **Supersedes:** the "proposed" status of D31.
+
+### 2026-12-05 — D32: milestone 06 approved as a consolidation milestone, implemented
+
+- **Decision** (review IDs T1–T9, as revised): no new public operation API, transformation abstraction or layout type (T1). A decision is changed with `dataclasses.replace` on `Layout` (nested once per level, T4), per-piece overrides, `Composed.replace(i, part)`, `compose` for permutations (pieces before the map, `compose(P, M)` = M∘P; workers after it, `compose(M, Q)` = Q∘M; the same assignment exactly when M∘P = Q∘M; neither changes the cut, T5), an inner level of a leaf layout or the unchanged flat `refine` / `nest` for refinement (equal owners, holders, regions and local coordinates for layouts both accept: compatible endpoints, the refinement valid in every parent piece, no stacked parents, no overrides, no named-source inner map for `nest`; not a general equivalence; on a non-leaf layout `replace(L, inner=…)` replaces the default child, T6), and a new `bind` / `bind_tree`. Representation is independent, validity is not: incompatible combinations are reported at construction or binding and never adjusted. Overrides are keyed by piece id; a recut keeps the key and redefines its region (T7). A `Layout` owns its `overrides` container: the dict is copied when built, so construction and `replace` introduce no external aliasing; children stay shared and the dict stays mutable (T2; a read-only `MappingProxyType` was rejected because it breaks `deepcopy`, `pickle` and `asdict`). Replacement forms documented, `Decomposition`, `UnevenBlock`, `OwnerMap` rebuilt directly (T3). Coarsen, translate and reshape deferred (T8); dependent-layout compatibility stays with 07 (T9).
+- **Existed before 06:** every replacement, composition, refinement and rebinding mechanism used. **Introduced by 06:** the operation contract (README "Changing one decision"), the overrides copy, `examples/transformations.py`, `tests/test_transformations.py`.
+- **Not claimed:** read-only overrides, deep immutability of `Layout` constituents, hashability, universal tree/flat equivalence, program correctness of any transformation.
+- **Alternatives:** named wrappers (`remap`, `permute`, `refine_layout`); a per-level helper `replace_at`; `MappingProxyType`, a tuple of pairs, or documentation only for T2; `replace` methods on the value objects; diagnosing override re-targeting with a transformation history.
+- **Approval:** design by the user, 2026-12-05 ("Approved with revisions"); accepted in the entry below.
+- **Evidence:** the implementation record in `06_transformations/TODO.md`; `tests/test_transformations.py`; `examples/transformations.py`.
+- **Open decisions:** none resolved or opened; O23 (redistribution) untouched.
+- **Supersedes:** nothing.
+
+### 2026-12-05 — D32 accepted: milestone 06 implementation
+
+- **Decision:** the milestone 06 implementation is accepted with documentation corrections, made before the commit: the permutation equivalence (identity sufficient, not necessary; M∘P = Q∘M), the qualified refinement contract, leaf versus non-leaf `inner` replacement, and the overrides wording.
+- **T2 deviation:** the plain-dict copy is accepted instead of `MappingProxyType`, because the compatibility probes justify it. Future architectural deviations are returned for review before an alternative is implemented.
+- **Recorded:** 06 consolidates existing transformation functionality; the defensive overrides copy is the only substantive new library behaviour; full immutability of `Layout` remains unsupported; cross-layout compatibility remains with 07; redistribution (O23), automatic dependent rewriting and optimization (D10) remain deferred. **Principle carried into 07:** representation is independent; validity is not.
+- **Open decisions:** none resolved; none opened.
+- **Approval:** the user, 2026-12-05 ("Accepted with minor documentation corrections. Proceed to commit after addressing them"). **Evidence:** the milestone 06 commit.
+- **Supersedes:** the "proposed" status of D32.

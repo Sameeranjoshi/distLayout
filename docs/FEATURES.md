@@ -71,6 +71,12 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Spatial placement checks (`placement_problems`, `check_placement`): exclusive, rectangular, occupied, opt-in and selectable, on flat views and trees | ✅ | ❌ | — |
 | Spatial size or capacity bounds per level (e.g. herd shape limits), target placement limits | ❌ (memory capacity: `fit`) | ❌ | ❌ |
 | Cross-layout compatibility (data and compute layouts on one worker grid) | ❌ | ❌ | ❌ |
+| Changing one decision with existing mechanisms (`dataclasses.replace` per field and per level, `Composed.replace`, per-piece overrides), stated contract (README "Changing one decision"); incompatible combinations reported, never adjusted | ✅ | — | — |
+| Permutation as composition: pieces before the map (`compose(P, M)`), workers after it (`compose(M, Q)`) | ✅ | ⚠️ drawn flat | ✅ flat form |
+| Refinement as an inner level of a leaf layout, equal to flat `refine` (owners, holders, regions, local coordinates) for layouts both accept: compatible endpoints, the refinement valid in every parent piece, no stacked parents, no overrides, no named-source inner map for `nest` | ✅ | — | — |
+| A `Layout` owns its `overrides` container (copied when built, so no external aliasing; children shared; the dict stays mutable; no full immutability) | ✅ | — | — |
+| Coarsen, translate, reshape | ❌ | ❌ | ❌ |
+| Automatic rewriting of dependent layouts | ❌ by design (D10) | — | — |
 | Planning requests across a tree | ❌ | ❌ | ❌ |
 | An inner layout across a PE's whole stack of pieces | ⚠️ write the owner map by hand | ✅ | ✅ |
 | Several tensors assigned together (whole tensors as pieces) | ❌ | ❌ | ❌ |

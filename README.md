@@ -121,6 +121,7 @@ a.mapping.destination == c.mapping.destination      # True: one worker space
 | `Fit` | `tree` | One memory level: the fullest memory on it, and what it would take to fit (from `TreeView.fit`) |
 | `placement_problems(layout, require_exclusive=True, require_rectangular=True, require_occupied=False)` | `spatial` | A bound tree or view read as a placement (PE domain → logical workers): the selected rules it breaks, as `PlacementProblem(rule, path, level, detail)` records |
 | `check_placement(layout, ...)` | `spatial` | The same, raising `ValueError` that lists every problem |
+| `dataclasses.replace(layout, cut= / map= / inner= / overrides=)`, `Composed.replace(i, part)` | — | Change one decision, keep the others (see "Changing one decision") |
 
 ### 6. Irregular partitions (category 3)
 
@@ -397,6 +398,38 @@ check_placement(tree, require_occupied=True)                    # ValueError lis
 - A shared subtree (under replicated workers) is checked once and reported under the primary holder of its piece: a representative path, not every affected path.
 - The defaults are the current exclusive, rectangular convention, not laws of spatial layouts. Holes stay outside the bound domain or on an explicit worker; there is no reservation semantics. Passing the checks is not AIR legality.
 - Example: [`examples/spatial_legality.py`](examples/spatial_legality.py) draws each case. Tests: `tests/test_spatial_legality.py`.
+
+#### Changing one decision
+
+There is no transformation API: every decision is its own object, so a change builds a new layout around the unchanged objects, and a new `bind` / `bind_tree` gives its view. **Representation is independent; validity is not.** A replaced decision must still fit the others (piece counts, endpoint names, child sizes); when it does not, construction or binding raises, and nothing is adjusted to make it fit.
+
+```python
+moved   = replace(FABRIC, map=FLIP)                                   # one map
+uneven  = replace(FABRIC, inner=replace(HERDS, cut=Decomposition(UnevenBlock(0, sizes=(1, 2, 3)), Block(1, 2))))
+chain2  = replace(chain, map=chain.map.replace(0, P2))                # one step of a composed map
+one     = replace(FABRIC, overrides={**(FABRIC.overrides or {}), (1, 0): replace(HERDS, map=HERD_ROT)})
+deep    = replace(t, inner=replace(t.inner, inner=replace(t.inner.inner, map=M)))   # third level, every parent
+refined = replace(SEGMENTS, inner=Layout(Decomposition(Block(0, 3)), Map(Grid(3), {0: 0})))
+```
+
+| Change | Form | Same objects (`is`) | Changes in meaning | Ids affected | Still required, checked at | Update by hand |
+|---|---|---|---|---|---|---|
+| decomposition | `replace(L, cut=D)` | map, level, inner, pieces; override children | regions; the map now places the new pieces; children rebound to new piece sizes | piece ids redefined; paths and flat ids follow | the map accepts the new piece count: construction (bound map, `Block` / `UnevenBlock` rules) or `bind`; children fit: `bind_tree`; override keys exist: `bind_tree` | override keys (a key keeps naming *that id*, now perhaps another region); a map whose count changed |
+| map | `replace(L, map=M)` | cut, level, inner, pieces; override children | which worker holds each piece; children move with their piece | worker coordinates, paths, flat worker coordinates and linear ids; piece ids and regions unchanged | endpoint names R1–R5: construction; piece count: `bind`; a stacking map under children: `bind_tree` (refused) | nothing: overrides follow pieces |
+| one step of a composed map | `replace(L, map=L.map.replace(i, P))` | the other parts | that step | as for a map | adjacent endpoints, replication only in the last part: construction; table length: `bind` | — |
+| one level, every parent | nested `replace` down to the level | every other level's cut and map | that level only; other levels' regions unchanged | that level's coordinates in every path | as above, at that level | — |
+| one parent's child | `replace(L, overrides={**(L.overrides or {}), piece: child})` | `inner`, the other children | that piece's subtree | that subtree's paths | the key is a piece, the child fits it: `bind_tree` | — |
+| permute pieces | `compose(P, M)`: piece → P → M → worker | `M`, the cut | assignment | worker coordinates | `P` accepts the pieces, `M` accepts `P`'s grid: construction | — |
+| permute workers | `compose(M, Q)`: piece → M → Q → worker | `M`, the cut | assignment | worker coordinates | `Q` accepts `M`'s grid: construction | — |
+| refine, levels kept | `replace(L, inner=Layout(Decomposition(Block(a, k)), Map(Grid(k), {0: 0})))` with `L` a leaf | `L`'s cut and map | one more level (on a non-leaf `L` the same call replaces the default child, overrides untouched; it never inserts a level) | adds one path step | the child fits every piece, the parent does not stack pieces: `bind_tree` | — |
+| refine, flat | `refine(view, a, k)` / `nest(view, cut, map)` (unchanged) | the source | a new flat view | flat worker coordinates | `nest`: same piece count everywhere; inner map has no named source (H9) | — |
+
+- **Permutations are compositions.** `compose(P, M)` is M∘P (permute pieces, then map) and `compose(M, Q)` is Q∘M (map, then permute workers); neither touches the cut. They are different decisions and give the same assignment exactly when M∘P = Q∘M. With the same permutation as P and Q that holds when it commutes with `M`: always for the identity `M`, also for some other maps (a transpose commutes with flipping both axes), not for flipping one axis (the example's FLIP and TRANSPOSE). A permutation is bijective over its declared domain (`P.on(Domain(shape)).is_bijective()`); a remapping that sends two pieces to one worker is a valid layout but not a permutation.
+- **Overrides are keyed by piece id.** A remap keeps each piece's region and moves its worker, and the override goes with the piece. A recut keeps the key and redefines what it names: with `Block(0, 2)` on 12 elements piece `(1,)` is `[6:12)`, with `UnevenBlock(0, sizes=(4, 8))` it is `[4:12)`, and the same override applies there. Nothing migrates keys.
+- **Tree refinement and flat refinement agree** (owners, holders, regions and local coordinates, the path concatenated into the flat worker coordinate) for the layouts that both forms accept: the decomposition and map endpoints are compatible and the layout binds; the refinement is valid in every parent piece (it binds in each piece, and for `refine` the same piece count everywhere); no parent worker holds several pieces; no overrides; and, for a direct `nest`, no named-source inner map. Tested on random layouts with replicated parents and on named parent endpoints. This is not a general equivalence: a stacked parent refines only flat (`refine`), a tree with overrides has no flat form (`flatten` refuses), and `nest` refuses a named-source inner map (H9).
+- **The original is untouched.** `replace` builds a new `Layout`; old layouts and their bound views keep answering as before. A `Layout` owns its `overrides` container: it copies the dict when built, so neither the caller's dict nor a `replace` copy aliases it. The child `Layout` objects in it are shared, the dict itself stays mutable (writing into `layout.overrides` is not supported, but not prevented), and the other constituents are not copied: full immutability is neither enforced nor claimed.
+- `dataclasses.replace` works on `Layout`, `Block`, `Grid`, `Map` and bound maps. `Decomposition`, `UnevenBlock` and `OwnerMap` are built again instead; a composed map uses `Composed.replace(i, part)`.
+- No coarsen, translate or reshape; no automatic rewriting of dependent layouts. Example: [`examples/transformations.py`](examples/transformations.py). Tests: `tests/test_transformations.py`.
 
 #### How it compares
 

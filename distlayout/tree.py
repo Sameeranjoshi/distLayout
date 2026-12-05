@@ -42,7 +42,12 @@ class Layout:
     such as ``"L2"``, or any name such as ``"segment"``); nothing else reads it.
 
     ``overrides`` are keyed by piece (the coordinates of ``cut``), not by worker:
-    an override belongs to a region and follows it when ``map`` changes.
+    an override belongs to a piece id and follows it when ``map`` changes. A new
+    ``cut`` redefines the piece ids, so an existing key then names whatever piece
+    has that id in the new cut. The layout owns its overrides container: the dict
+    is copied when the layout is built, so the caller's dict (or a ``replace``
+    copy's) does not alias it. The child layouts are shared, the dict stays
+    mutable, and immutability is not enforced.
 
     ``pieces`` names the partition domain of ``cut`` (not the cut, not the map),
     so a map with a named source can be used. Construction checks what needs no
@@ -59,6 +64,13 @@ class Layout:
     pieces: Optional[str] = None
 
     def __post_init__(self) -> None:
+        if self.overrides is not None:
+            # A layout owns its overrides container: later edits to the caller's dict, or to the dict
+            # of a replace() copy, do not reach it. The child layouts are not copied.
+            own = {}
+            for piece, child in self.overrides.items():
+                own[piece] = child
+            object.__setattr__(self, "overrides", own)
         Domain((), self.pieces)                        # validates the name
         source = _source(self.map)
         if source is None:                             # an unbound rule declares nothing to check yet

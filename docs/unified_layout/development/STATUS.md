@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 05 is complete within its revised scope. Milestone 06 starts with an inventory of existing replacement capabilities (`dataclasses.replace`, `Composed.replace`, hierarchy overrides), when selected.
+**Next authorized action:** none. Milestone 06 is complete (D32). Milestone 07 starts with an investigation of how independently specified data, compute and spatial layouts interact (existing mechanisms, missing connecting semantics, whether a new abstraction is needed), when selected.
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -18,7 +18,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 03 layout/binding | **Complete** (2026-12-04; D29) | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md), implementation record; `tests/test_layout_binding.py` |
 | 04 hierarchy | **Complete** (2026-12-04; D30) | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md), implementation record and acceptance; `tests/test_hierarchy.py`; `examples/hierarchy.py`; the milestone 04 commit |
 | 05 verification/constraints | **Complete within revised scope** (2026-12-05; D31); cross-layout compatibility moved to 07 | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md), implementation record and acceptance; `tests/test_spatial_legality.py`; `examples/spatial_legality.py`; the milestone 05 commit |
-| 06 transformations | Not started; reconciled | [`06_transformations/TODO.md`](06_transformations/TODO.md) |
+| 06 transformations | **Complete** (2026-12-05; D32), consolidation | [`06_transformations/TODO.md`](06_transformations/TODO.md), implementation record; `tests/test_transformations.py`; `examples/transformations.py` |
 | 07 access/communication | Not started; reconciled | [`07_access_communication/TODO.md`](07_access_communication/TODO.md) |
 | 08 AIR Python | Not started; reconciled | [`08_air_python/TODO.md`](08_air_python/TODO.md) |
 | 09 explorer | Not started; reconciled (regeneration baseline done in 00) | [`09_explorer/TODO.md`](09_explorer/TODO.md) |
@@ -38,12 +38,33 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Arbitrary holes inside a domain and target-aware reservation (O17); compute replication (O24) | unresolved, unscheduled |
 | Placement problems not shown in the explorer | 09 |
 | A stacked parent piece with children is refused; a tree with overrides does not flatten | future, unscheduled (D30 H12) |
+| No coarsen, translate or reshape; a recut re-targets override keys silently (documented); `dataclasses.replace` fails on `Decomposition`, `UnevenBlock`, `OwnerMap`, `Composed` (rebuild them; `Composed.replace`) | future, unscheduled (D32 T3, T7, T8) |
 | A 2-D `TableMap` does not bind, so a 2-D `OwnerMap` placement cannot be stored as its inverse | future, unscheduled |
 | Interior paths and `subtree` not in the explorer or `to_attr`; trees not emitted to AIR; AIR herd-coordinate convention and depth limits | 09, 08 |
 | No experimental AIR program has been executed; the placement-pass run behind `mlir/*placed.mlir` was not reverified (needs `air-opt`) | 08 |
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-05 — milestone 06 accepted
+
+- Commit / branch: the milestone 06 commit on `main` (not pushed).
+- Selected task and approved decisions: `06_transformations`; D32.
+- Status: complete as a consolidation milestone; documentation corrections from the final review made (permutation equivalence, refinement conditions, overrides wording, leaf versus non-leaf `inner` replacement).
+- Changed files: as in the implementation entry below, plus the acceptance in TODO, DECISIONS and this file.
+- Commands run (`notch165`, Python 3.12.12): library 2620 passed, 301 skipped; experiments 28 passed, 3 skipped; full run with AIR and browser 2704 passed, 274 skipped.
+- Known limitations: the limitations list of `06_transformations/TODO.md`; full `Layout` immutability unsupported.
+- Proposed next task (not authorized): milestone 07 discovery (data, compute and spatial layout interaction), no new abstraction assumed.
+
+### 2026-12-05 — milestone 06 implementation
+
+- Commit / branch: uncommitted, on `main` at `01de033`.
+- Selected task and approved decisions: `06_transformations`; T1–T9 as revised (D32 proposed).
+- Status: implemented as a consolidation milestone; awaiting final review.
+- Changed files: `distlayout/tree.py` (overrides copied at construction, docstring), `tests/test_transformations.py` (new), `examples/transformations.py` (new), `README.md`, `docs/FEATURES.md`, `06_transformations/TODO.md`, `DECISIONS.md`, this file.
+- Commands run (`notch165`, Python 3.12.12): library 2619 passed, 301 skipped; experiments 28 passed, 3 skipped; full run with AIR and browser 2703 passed, 274 skipped.
+- Known limitations: the limitations list in the implementation record of `06_transformations/TODO.md`.
+- Proposed next task (not authorized): final review of 06 (done; see the entry above).
 
 ### 2026-12-05 — milestone 05 accepted
 
