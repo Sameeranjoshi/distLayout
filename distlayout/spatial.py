@@ -42,11 +42,11 @@ piece: a representative path, not every affected path.
 from __future__ import annotations
 
 from dataclasses import dataclass
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, List, Optional, Tuple
 
 from .region import Box, Index
 from .tree import Path, TreeView
-from .view import DistributedView
+from .view import DistributedView, _shared_pieces
 
 RULES = ("exclusive", "rectangular", "occupied")
 
@@ -126,18 +126,7 @@ def _check(node: TreeView, path: Path, origin: Index, selected: Tuple[bool, bool
 
 def _shared_piece(view: DistributedView) -> Optional[str]:
     """Why the nonempty pieces of ``view`` are not held once each, from the view's own holder relation."""
-    holders: Dict[Tuple[int, ...], List[Tuple[int, ...]]] = {}
-    for worker in view.grid.coords():
-        for pid in view.pieces_at(worker):
-            holders.setdefault(pid, []).append(worker)
-    shared = []
-    nonempty = 0
-    for pid in view.partitions():
-        if view.partition_region(pid).empty:
-            continue
-        nonempty += 1
-        if len(holders.get(pid, [])) > 1:
-            shared.append(pid)
+    shared, nonempty, holders = _shared_pieces(view)
     if not shared:
         return None
     first = shared[0]

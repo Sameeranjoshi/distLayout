@@ -22,6 +22,7 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Explicit enumeration order (`linearize`, `delinearize`, `Grid.coords(order)`: C, F, any axis order) | ✅ | — | — |
 | Coverage check of axis rules: built-in rules verified by construction; custom rules' tiling verified, `part_of` checked at part boundaries only | ✅ | — | — |
 | Empty pieces (`Block` on extent 0, `"tail"`, `sizes` with zeros) | ✅ | ⚠️ not tested | ⚠️ not tested |
+| Rank checks on every region operation (`plan` checks since 07; `Box.contains_box`, `Box.intersect`, `Box.shift` and `source_region` still truncate mismatched ranks silently: known bugs) | ⚠️ | — | — |
 | Binding many uneven parts in linear time (each `UnevenBlock.bounds` is O(parts), so a view over k parts costs O(k²)) | ❌ | — | — |
 
 ## 2. Affine owner maps
@@ -70,14 +71,15 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Hierarchy coordinate contract (five coordinate systems, piece-keyed overrides, flat correspondence, explicit linear order), tested on the 12x8 example | ✅ | — | — |
 | Spatial placement checks (`placement_problems`, `check_placement`): exclusive, rectangular, occupied, opt-in and selectable, on flat views and trees | ✅ | ❌ | — |
 | Spatial size or capacity bounds per level (e.g. herd shape limits), target placement limits | ❌ (memory capacity: `fit`) | ❌ | ❌ |
-| Cross-layout compatibility (data and compute layouts on one worker grid) | ❌ | ❌ | ❌ |
+| Cross-layout worker compatibility (`shared_workers`: data, compute, output and placement views name one worker domain; flat views only) | ✅ | ❌ | — |
+| Worker compatibility of layout trees, per level or with overrides | ❌ (flatten a uniform tree explicitly) | ❌ | — |
 | Changing one decision with existing mechanisms (`dataclasses.replace` per field and per level, `Composed.replace`, per-piece overrides), stated contract (README "Changing one decision"); incompatible combinations reported, never adjusted | ✅ | — | — |
 | Permutation as composition: pieces before the map (`compose(P, M)`), workers after it (`compose(M, Q)`) | ✅ | ⚠️ drawn flat | ✅ flat form |
 | Refinement as an inner level of a leaf layout, equal to flat `refine` (owners, holders, regions, local coordinates) for layouts both accept: compatible endpoints, the refinement valid in every parent piece, no stacked parents, no overrides, no named-source inner map for `nest` | ✅ | — | — |
 | A `Layout` owns its `overrides` container (copied when built, so no external aliasing; children shared; the dict stays mutable; no full immutability) | ✅ | — | — |
 | Coarsen, translate, reshape | ❌ | ❌ | ❌ |
 | Automatic rewriting of dependent layouts | ❌ by design (D10) | — | — |
-| Planning requests across a tree | ❌ | ❌ | ❌ |
+| Planning requests across a tree | ❌ (flat views; `tree.flatten()` explicitly) | ❌ | ❌ |
 | An inner layout across a PE's whole stack of pieces | ⚠️ write the owner map by hand | ✅ | ✅ |
 | Several tensors assigned together (whole tensors as pieces) | ❌ | ❌ | ❌ |
 | Layout inside one PE (tiling, swizzle) | ❌ | ❌ | ❌ |
@@ -96,7 +98,10 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Feature | Core | Explorer | AIR |
 |---|---|---|---|
 | Requests given explicitly (`plan(pe, request)`) | ✅ | ✅ | ✅ |
-| Requests inferred from a computation's accesses | ❌ | ❌ | ❌ |
+| Requests inferred from a computation's accesses: identity and constant offsets, `boundary="clip"`, equal iteration and data shapes (`access_plans`, existing `plan`) | ✅ | ❌ | ❌ |
+| Output ownership independent of compute assignment (`output_plans`: plans on the compute view per owned region) | ✅ unreplicated outputs | ❌ | ❌ |
+| Affine or transposed accesses, periodic boundary, iteration domain ≠ data domain | ❌ | ❌ | ❌ |
+| Replicated computation, replicated outputs (replica consistency) | ❌ refused | — | — |
 | Pending-reduction state ("holds a partial sum") | ❌ | ❌ | ❌ |
 | All-reduce, all-to-all | ⏸ | ⏸ | ⏸ |
 

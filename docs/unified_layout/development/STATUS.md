@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 06 is complete (D32). Milestone 07 starts with an investigation of how independently specified data, compute and spatial layouts interact (existing mechanisms, missing connecting semantics, whether a new abstraction is needed), when selected.
+**Next authorized action:** none. Milestone 07 is complete (D33). The committed milestone is reviewed and summarized before 08 is selected.
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -19,7 +19,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 04 hierarchy | **Complete** (2026-12-04; D30) | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md), implementation record and acceptance; `tests/test_hierarchy.py`; `examples/hierarchy.py`; the milestone 04 commit |
 | 05 verification/constraints | **Complete within revised scope** (2026-12-05; D31); cross-layout compatibility moved to 07 | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md), implementation record and acceptance; `tests/test_spatial_legality.py`; `examples/spatial_legality.py`; the milestone 05 commit |
 | 06 transformations | **Complete** (2026-12-05; D32), consolidation | [`06_transformations/TODO.md`](06_transformations/TODO.md), implementation record; `tests/test_transformations.py`; `examples/transformations.py` |
-| 07 access/communication | Not started; reconciled | [`07_access_communication/TODO.md`](07_access_communication/TODO.md) |
+| 07 access/communication | **Complete** (2026-12-05; D33) | [`07_access_communication/TODO.md`](07_access_communication/TODO.md), implementation record and acceptance; `tests/test_access.py`; `examples/access.py`; the milestone 07 commit |
 | 08 AIR Python | Not started; reconciled | [`08_air_python/TODO.md`](08_air_python/TODO.md) |
 | 09 explorer | Not started; reconciled (regeneration baseline done in 00) | [`09_explorer/TODO.md`](09_explorer/TODO.md) |
 | 10 examples/stability | Not started; incremental with each milestone | [`10_examples_stability/TODO.md`](10_examples_stability/TODO.md) |
@@ -34,8 +34,11 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | `pieces` not carried by `to_attr`, the explorer or AIR | 09 (serialization, explorer), 08 |
 | Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10); the spatial-hierarchy oracles moved in 04 | O25, the milestone that promotes the experiment |
 | Spatial checks are hardware-independent only (exclusive, rectangular, occupied; D31): no target restrictions, spatial size bounds or capacity with halos | 08 |
-| Cross-layout compatibility (data and compute layouts on one worker grid) and access-dependent legality; part of 05's original objective | 07 |
-| Arbitrary holes inside a domain and target-aware reservation (O17); compute replication (O24) | unresolved, unscheduled |
+| Cross-layout compatibility of layout trees (per level, with overrides) and hierarchical access planning; flat views done in 07 (D33) | future, unscheduled |
+| Accesses beyond constant offsets with clip (affine, transposed, periodic, iteration domain ≠ data domain); replicated outputs; choosing a replica as source | future, unscheduled (D33) |
+| Memory accessibility per hierarchy level (O18 partly resolved) | 08 |
+| Silent rank truncation in `Box.contains_box`, `Box.intersect`, `Box.shift` and `DistributedView.source_region` (known correctness bugs; `plan` fixed in 07) | future, needs separate approval |
+| Arbitrary holes inside a domain and target-aware reservation (O17); compute replication (O24; refused by `access_plans` / `output_plans`) | unresolved, unscheduled |
 | Placement problems not shown in the explorer | 09 |
 | A stacked parent piece with children is refused; a tree with overrides does not flatten | future, unscheduled (D30 H12) |
 | No coarsen, translate or reshape; a recut re-targets override keys silently (documented); `dataclasses.replace` fails on `Decomposition`, `UnevenBlock`, `OwnerMap`, `Composed` (rebuild them; `Composed.replace`) | future, unscheduled (D32 T3, T7, T8) |
@@ -45,6 +48,16 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-05 — milestone 07 accepted
+
+- Commit / branch: the milestone 07 commit on `main` (not pushed).
+- Selected task and approved decisions: `07_access_communication`; D33.
+- Status: complete; documentation clarifications from the final review made.
+- Changed files: `distlayout/access.py` (new), `distlayout/view.py` (rank check in `plan`, private `_shared_pieces`), `distlayout/spatial.py` (uses the helper), `distlayout/__init__.py`, `tests/test_access.py` (new), `examples/access.py` (new), `README.md`, `docs/FEATURES.md`, `07_access_communication/TODO.md`, `DECISIONS.md`, `ROADMAP.md`, `DESIGN_RECORD.md` (dated note), this file.
+- Commands run (`notch165`, Python 3.12.12), at implementation review: `python3 -m pytest -q` 2738 passed, 301 skipped; `python3 -m pytest -q docs/unified_layout` 28 passed, 3 skipped; full run with the local MLIR-AIR build, Chrome and Playwright (`tests docs/unified_layout -rs`) 2822 passed, 274 skipped, 0 failed, every skip a `test_combinations` "not a placement", "1-D, unreplicated layouts only" or "not emittable" case. Mutation checks on the new code: 6 mutations, each caught (1 to 87 of 118 tests). Final run after the documentation updates: unchanged (2738 passed, 301 skipped; 28 passed, 3 skipped; 2822 passed, 274 skipped, 0 failed, all skips in `test_combinations`).
+- Known limitations: the limitations and known bugs in the acceptance section of `07_access_communication/TODO.md`.
+- Proposed next task (not authorized): review and summary of the committed milestone 07; then 08 discovery when selected.
 
 ### 2026-12-05 — milestone 06 accepted
 

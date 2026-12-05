@@ -122,6 +122,9 @@ a.mapping.destination == c.mapping.destination      # True: one worker space
 | `placement_problems(layout, require_exclusive=True, require_rectangular=True, require_occupied=False)` | `spatial` | A bound tree or view read as a placement (PE domain → logical workers): the selected rules it breaks, as `PlacementProblem(rule, path, level, detail)` records |
 | `check_placement(layout, ...)` | `spatial` | The same, raising `ValueError` that lists every problem |
 | `dataclasses.replace(layout, cut= / map= / inner= / overrides=)`, `Composed.replace(i, part)` | — | Change one decision, keep the others (see "Changing one decision") |
+| `shared_workers(view, view, ...)` | `access` | The one logical worker domain that flat views (data, compute, output, placement) all name; `ValueError` otherwise |
+| `access_plans(data, compute, offsets=None, boundary="clip")` | `access` | Per worker, one existing `plan` on `data` per compute box and constant offset (see "What a computation needs") |
+| `output_plans(output, compute)` | `access` | Per output owner, one existing `plan` on `compute` per owned region: who computed the values it owns |
 
 ### 6. Irregular partitions (category 3)
 
@@ -430,6 +433,28 @@ refined = replace(SEGMENTS, inner=Layout(Decomposition(Block(0, 3)), Map(Grid(3)
 - **The original is untouched.** `replace` builds a new `Layout`; old layouts and their bound views keep answering as before. A `Layout` owns its `overrides` container: it copies the dict when built, so neither the caller's dict nor a `replace` copy aliases it. The child `Layout` objects in it are shared, the dict itself stays mutable (writing into `layout.overrides` is not supported, but not prevented), and the other constituents are not copied: full immutability is neither enforced nor claimed.
 - `dataclasses.replace` works on `Layout`, `Block`, `Grid`, `Map` and bound maps. `Decomposition`, `UnevenBlock` and `OwnerMap` are built again instead; a composed map uses `Composed.replace(i, part)`.
 - No coarsen, translate or reshape; no automatic rewriting of dependent layouts. Example: [`examples/transformations.py`](examples/transformations.py). Tests: `tests/test_transformations.py`.
+
+#### What a computation needs: data, compute and output views together
+
+Data ownership, compute assignment and output ownership are three ordinary bound views on one logical worker domain; placement is a fourth (physical domain → logical workers). Nothing groups them. Their requirements are existing plans (`DistributedView.plan`); milestone 07 adds the functions that ask for them and check what they assume:
+
+```python
+data, compute, output = bind(A, DATA), bind(iterations, COMPUTE), bind(B, OUTPUT)
+shared_workers(data, compute, output, place)        # the common worker domain, or ValueError
+reads  = access_plans(data, compute, [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)])
+reads[w][k][m]      # data.plan(w, request): compute box compute.held_regions(w)[k], offset m, clipped; None if outside
+writes = output_plans(output, compute)
+writes[o][k]        # compute.plan(o, output.owned_regions(o)[k]): local = o computed it, else src_pe did
+```
+
+- **Compatibility is not locality.** `shared_workers` checks only that every view's map names one worker domain (its destination; a plain map's is the anonymous `Domain(grid.shape)`): the endpoint rules applied both ways, so equal shapes and both anonymous or both named alike; a named and an anonymous domain are refused ("name the worker domain of every view, or of none"). This strict symmetric rule is for comparing peer layouts only; the directional endpoint rules R1–R5 used by `compose`, `.on` and `bind` are unchanged. `access_plans` and `output_plans` check it themselves. A remote part of a plan is a requirement, never an error. Logical locality (held by the executing worker of the given flat views) does not establish physical memory accessibility, transfer legality or cost.
+- **Reads** are `i + offset` for constant offsets, on equal iteration and data shapes. `offsets=None` means one identity offset; an empty offset sequence is not supported (`ValueError`). The result keeps each plan's compute box and offset by position: `reads[w][k][m]` belongs to `compute.held_regions(w)[k]` and `offsets[m]`. `boundary="clip"` decides the requested regions only: a position outside the domain requests nothing and is not a reference. It does not decide boundary values; the value the program uses there (zero padding in the stencil) is the program's. A replica of the data reads its own copy; a remote part comes from the primary owner, as `plan` always does.
+- **Outputs** are written at the iteration's own index (identity correspondence), and only unreplicated outputs are supported. `output_plans` asks the compute view, so `MaterializationPlan` and `src_pe` keep their meaning: `src_pe` is the worker that computed the values.
+- **Counts** for the 8x4 five-point stencil with 2x2 blocks and owner computes: 160 access positions (32 iterations × 5 offsets), 136 in-domain references, 24 clipped positions; 96 local and 40 remote references; 40 unique remote elements; 20 (owner, reader) pairs. Computing on the next worker instead: 12 local, 124 remote, 60 unique, 22 pairs. Unique elements and pairs are counted from the plans (the example enumerates); for 1-D index spaces `inspect` gives the same numbers. Remote references, unique remote elements and (owner, reader) pairs are logical requirements, not runtime transfer or message counts, which are not determined.
+- **Independent replacement.** A new placement gives identical plans (only footprints, `place.held_regions(w)`, change). A new data, compute or output layout changes only the requirements that depend on it; nothing else is rewritten, and a layout on another worker domain is refused, not redistributed.
+- **Refused:** `TreeView` inputs: direct hierarchical compatibility checks and hierarchical planning are not supported (flatten a uniform tree explicitly with `tree.flatten()`; its worker coordinate is the concatenated path, and flattening currently loses named endpoint identities, so the result compares as anonymous); computation held by several workers (a replicated axis of extent > 1; open decision O24); replicated outputs; boundaries other than `"clip"`; offsets of another rank; iteration shape ≠ data shape. Not provided: affine accesses, planning across a tree, per-level memory accessibility, choosing a replica as source, routing, redistribution.
+- `plan` refuses a request whose rank differs from the tensor's (it used to return wrong transfers). **Known bugs, not fixed:** `Box.contains_box`, `Box.intersect`, `Box.shift` (a too-long delta) and `DistributedView.source_region` silently truncate mismatched ranks; the access functions check offset lengths themselves.
+- Example: [`examples/access.py`](examples/access.py). Tests: `tests/test_access.py`.
 
 #### How it compares
 

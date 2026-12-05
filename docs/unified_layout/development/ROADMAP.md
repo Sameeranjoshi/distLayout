@@ -31,8 +31,8 @@ Progress is tracked in [`STATUS.md`](STATUS.md), not here. The archived review (
 | M1 Conventions | Concepts document, `Grid.linear` / `Grid.coord` | Not done | 01 (vocabulary, enumeration: O14, O16) |
 | M2 One spelling of layout | `bind(source, Layout(...))`; `DataSource` name; `level` split | Not done | 03 (O10, O21); 01 (O01); 04 (O15) |
 | M3 Placement semantics | Placement validity, interior-node region query, forward form | Not done | 04 (O13, O17 representation); 05 (legality) |
-| M4 Access relation | `Access`, requests from compute × access | Not done | 07 |
-| M5 Shared worker space | Optional container (only if chosen) | Not done; D07 forbids a mandatory container | 03 (optional grouping only if needed) |
+| M4 Access relation | `Access`, requests from compute × access | Done differently in 07 (D33): functions `access_plans` / `output_plans` over existing plans, constant offsets only; no `Access` class | 07 |
+| M5 Shared worker space | Optional container (only if chosen) | No container; 07 checks a shared worker domain with `shared_workers` (D33) | 03, 07 |
 | M6 AIR consolidation | Phase 1 through `backends/air.py`, one herd-coordinate convention | Not done | 08 (O16, O09) |
 | M7 Readable AIR-MLIR | Golden-text tests | Not done | 08 |
 | M8 Explorer alignment | Tabs consume Python specs, one JS port | Not done | 09 |

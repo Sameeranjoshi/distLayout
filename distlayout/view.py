@@ -270,6 +270,8 @@ class DistributedView:
         """
         pe = self.grid.check(pe)
         request = self.held_region(pe) if request is None else request
+        if request.rank != len(self.shape):
+            raise ValueError(f"request {request} has rank {request.rank}, the tensor has rank {len(self.shape)}")
         if not Box.full(self.shape).contains_box(request):
             raise ValueError(f"request {request} outside tensor of shape {self.shape}")
         mine = self.held_regions(pe)
@@ -347,6 +349,28 @@ class DistributedView:
 
     def __repr__(self) -> str:
         return f"DistributedView({self.to_attr()})"
+
+
+def _shared_pieces(view: DistributedView) -> Tuple[List[PartitionId], int, Dict[PartitionId, List[Coord]]]:
+    """The nonempty pieces of ``view`` that several workers hold, from the view's own holder relation.
+
+    Returns ``(shared, nonempty, holders)``: the shared pieces in piece order, the
+    number of nonempty pieces, and every piece's holders. A replicated grid axis of
+    extent 1 adds no holder, so it shares nothing.
+    """
+    holders: Dict[PartitionId, List[Coord]] = {}
+    for worker in view.grid.coords():
+        for pid in view.pieces_at(worker):
+            holders.setdefault(pid, []).append(worker)
+    shared = []
+    nonempty = 0
+    for pid in view.partitions():
+        if view.partition_region(pid).empty:
+            continue
+        nonempty += 1
+        if len(holders.get(pid, [])) > 1:
+            shared.append(pid)
+    return shared, nonempty, holders
 
 
 def bind(source: Any, decomposition: Any, mapping: Any = None,

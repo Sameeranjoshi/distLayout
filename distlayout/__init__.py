@@ -2,11 +2,13 @@
 
     Data source + Layout(Decomposition, Mapping)  --bind-->  DistributedView
     DistributedView + requested region     --plan-->  MaterializationPlan
+    data, compute, output views + offsets  --access_plans / output_plans-->  plans per worker
 
 The core has no dependencies. ``distlayout.backends.air`` lowers a view to
 ``air.api`` calls and imports MLIR-AIR only when used.
 """
 
+from .access import access_plans, output_plans, shared_workers
 from .composition import BoundMap, Composed, compose
 from .decomposition import AxisRule, Block, Decomposition, UnevenBlock
 from .expr import parse, t
@@ -29,6 +31,7 @@ __all__ = [
     "scatter", "gather", "exchange", "spmv", "rectangle_fetch",
     "Layout", "TreeView", "Fit", "bind_tree",
     "PlacementProblem", "placement_problems", "check_placement",
+    "shared_workers", "access_plans", "output_plans",
     "Box", "IndexSet", "Domain", "linearize", "delinearize",
     "DataSource", "DistributedView", "MaterializationPlan", "Transfer", "bind",
 ]
