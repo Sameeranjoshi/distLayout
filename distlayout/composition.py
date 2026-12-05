@@ -14,9 +14,8 @@ by something else (``compose``, re-specializing with ``.on``, ``bind``):
 * R2: two named domains match only when the names are equal, whatever the shapes.
 * R3: an anonymous required endpoint accepts a named one and is specialized to it.
 * R4: a named required endpoint never accepts an anonymous one; name the
-  provider explicitly with ``.on``. (``bind`` provides the decomposition's
-  anonymous partition domain, so a map with a named source does not bind
-  until milestone 03.)
+  provider explicitly (``.on`` for a map; ``Layout(..., pieces=)`` for the
+  decomposition's partition domain, which is anonymous otherwise).
 * R5: specialization only narrows: a name is never dropped, and two different
   names never meet, directly or through an anonymous intermediate.
 
@@ -46,13 +45,13 @@ def _match(required: Domain, provided: Domain, where: str,
            hint: str = "name the provided domain explicitly with .on(...)") -> Domain:
     """The endpoint both sides agree on (rules R1–R5), or a ``ValueError`` naming the broken rule."""
     if required.shape != provided.shape:
-        raise ValueError(f"{where}: {provided!r} does not fit {required!r}: the shapes differ")
+        raise ValueError(f"{where}: {provided!r} does not fit {required!r}: the shapes differ (R1)")
     if required.name is None:
         return provided
     if provided.name is None:
-        raise ValueError(f"{where}: {required!r} is named and {provided!r} is anonymous; {hint}")
+        raise ValueError(f"{where}: {required!r} is named and {provided!r} is anonymous (R4); {hint}")
     if required.name != provided.name:
-        raise ValueError(f"{where}: {provided!r} is not {required!r}: the names differ")
+        raise ValueError(f"{where}: {provided!r} is not {required!r}: the names differ (R2)")
     return required
 
 
@@ -82,6 +81,21 @@ def _has_table(m: Any) -> bool:
     if isinstance(m, Composed):
         return any(_has_table(p) for p in m.parts)
     return isinstance(m, TableMap)
+
+
+_NAME_THE_PIECES = 'name the pieces with Layout(cut, map, pieces="<name>")'
+
+
+def _check_pieces(m: Any, pieces: Domain) -> None:
+    """``bind``'s check of map ``m`` against the decomposition's piece domain, which a ``Layout`` may name."""
+    if isinstance(m, BoundMap):
+        _match(m.source, pieces, "map source", _NAME_THE_PIECES)
+    elif isinstance(m, Composed):
+        _check_pieces(m.parts[0], pieces)
+    else:
+        m.check(pieces.shape)
+        return
+    _no_multi_coordinate_table(m, pieces.shape)
 
 
 def _no_multi_coordinate_table(m: Any, num_parts: Sequence[int]) -> None:
@@ -208,12 +222,8 @@ class BoundMap(_ReverseQueries, IndexMap):
         return _primary(self.map, pid)
 
     def check(self, num_parts: Sequence[int]) -> None:
-        """``bind``'s check: the decomposition's anonymous partition domain must fit the source (R1, R4)."""
-        _match(self.source, Domain(num_parts), "bind",
-               "explicitly named source domains cannot yet be associated with anonymous decomposition partition "
-               "domains through ordinary bind; explicit association belongs to milestone 03 (until then, bind the "
-               "unbound rule .map or a map with an anonymous source)")
-        _no_multi_coordinate_table(self, num_parts)
+        """An anonymous piece domain of this shape must fit the source (R1, R4)."""
+        _check_pieces(self, Domain(num_parts))
 
     def exprs(self):
         return self.map.exprs()

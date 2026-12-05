@@ -97,13 +97,13 @@ def test_respecializing_a_bound_map_only_narrows():
         named.on(Domain(4))                                              # R4 strict, R5: a name is never dropped
 
 
-def test_anonymous_bound_maps_bind_and_named_ones_wait_for_milestone_03():
+def test_anonymous_bound_maps_bind_and_named_ones_need_named_pieces():
     src, cut = Buf(8), Decomposition(Block(0, 4))
     plain = bind(src, cut, REVERSE)
     bound = bind(src, cut, REVERSE.on(4))
     for pe in plain.grid.coords():
         assert bound.pieces_at(pe) == plain.pieces_at(pe)
-    diagnostic = "explicitly named source domains cannot yet be associated with anonymous decomposition partition"
+    diagnostic = r"R4.*pieces="
     with pytest.raises(ValueError, match=diagnostic):
         bind(src, cut, REVERSE.on(PIECES))                               # R4 strict at bind
     with pytest.raises(ValueError, match=diagnostic):

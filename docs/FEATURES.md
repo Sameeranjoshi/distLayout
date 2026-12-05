@@ -40,7 +40,9 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Map composition keeping its parts (`compose`, `Composed.replace`), bindable | ✅ | ⚠️ drawn flat | ✅ flat form, same module as the flat map |
 | Reverse queries on maps: `preimage`, `inverse` (placement or table), `is_bijective` (by enumeration) | ✅ | — | — |
 | Composition after a replicated map (relations) | ❌ refused | — | — |
-| Binding a map whose source domain is named (explicit association with a partition domain) | ❌ refused with a diagnostic; milestone 03 | — | — |
+| Binding a map whose source domain is named (`Layout(..., pieces=)`; without it, refused) | ✅ `bind`, `bind_tree`, `flatten`; ❌ `nest` refuses it | ❌ not carried | ❌ not carried (nor by `to_attr`) |
+| Binding a leaf `Layout` (`bind(source, layout)`), kept as `view.layout`; one abstraction for data, compute and spatial use | ✅ | — | — |
+| Endpoint checks at `Layout` construction (shape-free); binding errors name the failing component | ✅ | — | — |
 
 ## 3. Irregular partitions
 

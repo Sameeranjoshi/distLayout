@@ -10,18 +10,20 @@ A PE is named by its path, one coordinate per level from the root:
 ``((0, 1), (3,))`` is PE 3 of the piece at outer PE (0, 1).
 
     Layout(cut, map, level, inner)                  a value, tied to no data
-    bind_tree(data, layout)  -->  TreeView          the layout on real shapes
+    bind(data, layout)       -->  DistributedView   a leaf layout on a real shape
+    bind_tree(data, layout)  -->  TreeView          a tree on real shapes
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
-from .decomposition import Decomposition, PartitionId
+from .composition import _match, _source
+from .decomposition import Block, Decomposition, PartitionId, UnevenBlock
 from .layouts import nest
-from .mapping import Coord
-from .region import Box, Index, as_index
+from .mapping import Coord, _flat
+from .region import Box, Domain, Index, as_index
 from .view import DataSource, DistributedView, bind
 
 Path = Tuple[Coord, ...]
@@ -35,6 +37,12 @@ class Layout:
     it in the pieces it names; without ``inner`` it must name them all. With neither,
     this node is a leaf. ``level`` names the memory that holds this node's pieces
     (``"L2"``, ``"L1"``); only :meth:`TreeView.fit` reads it.
+
+    ``pieces`` names the partition domain of ``cut`` (not the cut, not the map),
+    so a map with a named source can be used. Construction checks what needs no
+    shape: a map's declared source against that name, against the number of cut
+    rules, and, when every rule is a ``Block`` or ``UnevenBlock``, against the
+    part counts. Everything that depends on a shape is checked at binding.
     """
 
     cut: Decomposition
@@ -42,6 +50,22 @@ class Layout:
     level: Optional[str] = None
     inner: Optional["Layout"] = None
     overrides: Optional[Dict[Any, "Layout"]] = None
+    pieces: Optional[str] = None
+
+    def __post_init__(self) -> None:
+        Domain((), self.pieces)                        # validates the name
+        source = _source(self.map)
+        if source is None:                             # an unbound rule declares nothing to check yet
+            return
+        rules = self.cut.rules
+        where = f"Layout: map source does not match the pieces of {self.cut!r}"
+        if source.rank != len(rules):
+            raise ValueError(f"{where}: {source!r} has rank {source.rank}, the pieces have rank {len(rules)}")
+        shape = source.shape
+        # exact types: a subclass or a custom rule may derive its part count from the extent
+        if all(type(r) in (Block, UnevenBlock) for r in rules):
+            shape = tuple(r.num_parts(0) for r in rules)
+        _match(source, Domain(shape, self.pieces), where, 'pass pieces="<name>"')
 
 
 @dataclass(frozen=True)
@@ -64,7 +88,13 @@ class Fit:
 
 
 class TreeView:
-    """A :class:`Layout` bound to shapes. ``view`` is this node, ``children`` its pieces' trees."""
+    """A :class:`Layout` bound to shapes. ``view`` is this node, ``children`` its pieces' trees.
+
+    ``layout`` is the tree's own :class:`Layout`, the exact object given to
+    :func:`bind_tree`. ``view.layout`` is the leaf layout of this node alone: the
+    same object for a leaf, and for a node with ``inner`` / ``overrides`` a copy
+    without them, so it can be bound again with :func:`~distlayout.view.bind`.
+    """
 
     def __init__(self, view: DistributedView, layout: Layout) -> None:
         self.view, self.layout = view, layout
@@ -154,7 +184,11 @@ class TreeView:
     # -- the tree as a whole ------------------------------------------------
 
     def flatten(self) -> DistributedView:
-        """This tree as one view, for code that takes views. Needs one inner layout per level."""
+        """This tree as one view, for code that takes views. Needs one inner layout per level.
+
+        The result is flat, as :func:`~distlayout.layouts.nest` output is: owners
+        are the same, but maps are flattened and endpoint names stay on the tree.
+        """
         view, layout = self.view, self.layout
         while True:
             if layout.overrides:
@@ -162,7 +196,10 @@ class TreeView:
             if layout.inner is None:
                 return view
             layout = layout.inner
-            view = nest(view, layout.cut, layout.map)
+            mapping = layout.map
+            if _source(mapping) is not None:           # its endpoints were checked at bind; the result is flat
+                mapping = _flat(mapping)
+            view = nest(view, layout.cut, mapping)
 
     def validate(self) -> None:
         """Check every node, by enumeration. For tests and small shapes."""
@@ -217,5 +254,12 @@ class TreeView:
 
 
 def bind_tree(source: Any, layout: Layout, global_shape: Optional[Sequence[int]] = None) -> TreeView:
-    """Attach a layout tree to existing data, as :func:`bind` does. Nothing is copied."""
-    return TreeView(bind(source, layout.cut, layout.map, global_shape), layout)
+    """Attach a layout tree to existing data, as :func:`bind` does. Nothing is copied.
+
+    Each node's ``pieces`` names that node's partition domain. ``TreeView.layout``
+    is ``layout`` itself; a node's ``view.layout`` is its leaf layout (see :class:`TreeView`).
+    """
+    leaf = layout
+    if layout.inner is not None or layout.overrides is not None:
+        leaf = replace(layout, inner=None, overrides=None)     # a node's own view holds a leaf layout
+    return TreeView(bind(source, leaf, global_shape=global_shape), layout)

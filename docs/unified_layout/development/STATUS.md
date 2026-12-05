@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 02 is complete; the user selects the next milestone (03 is not authorized).
+**Next authorized action:** none. Milestone 03 is complete; the next step is a roadmap review and the design questions for milestone 04 (04 is not authorized).
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -15,7 +15,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 00 baseline | **Complete** (2026-12-04) | [`00_baseline/TODO.md`](00_baseline/TODO.md), section "Completion record" |
 | 01 domains/decomposition | **Complete** (2026-12-04; D16–D26) | [`01_domains_decomposition/TODO.md`](01_domains_decomposition/TODO.md), implementation record and acceptance; `tests/test_domains.py`; the milestone 01 commit |
 | 02 maps | **Complete** (2026-12-04; D27–D28) | [`02_maps/TODO.md`](02_maps/TODO.md), implementation record and acceptance; `tests/test_maps.py`; the milestone 02 commit |
-| 03 layout/binding | Not started; reconciled | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md) |
+| 03 layout/binding | **Complete** (2026-12-04; D29) | [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md), implementation record; `tests/test_layout_binding.py` |
 | 04 hierarchy | Not started; reconciled | [`04_hierarchy/TODO.md`](04_hierarchy/TODO.md) |
 | 05 verification/constraints | Not started; reconciled | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md) |
 | 06 transformations | Not started; reconciled | [`06_transformations/TODO.md`](06_transformations/TODO.md) |
@@ -29,15 +29,49 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 | Item | Belongs to |
 |---|---|
-| Private enumeration copies in `view.py`, pinned by tests to `linearize` / `delinearize` (the `mapping.py` copies were replaced in 02) | 03 (binding) |
 | `UnevenBlock.bounds` is O(parts), so a view over k uneven parts costs O(k²) to build | future improvement, unscheduled (D26) |
-| Named source domains cannot be associated with anonymous partition domains through `bind` (strict R4, D28) | 03 |
+| `nest` refuses a map with a named source (`bind_tree` and `flatten` accept it) | future; with 04 if hierarchy needs it |
+| `pieces` not carried by `to_attr`, the explorer or AIR | 09 (serialization, explorer), 08 |
 | Experiment oracles still under `docs/unified_layout/`, not `tests/` (archived Q10) | O25, the milestone that promotes the experiment |
 | No exclusivity or footprint-shape validation for spatial layouts | 05 (representation in 04) |
 | No experimental AIR program has been executed; the placement-pass run behind `mlir/*placed.mlir` was not reverified (needs `air-opt`) | 08 |
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-04 — milestone 03 accepted
+
+- Commit / branch: the milestone 03 commit on `main` (not pushed).
+- Selected task and approved decisions: `03_layout_binding`; D29.
+- Status: complete.
+- Changed files: as in the implementation entry below, plus the flatten and `nest` regression tests, the `TreeView` / README documentation, and this acceptance in TODO, DECISIONS, STATUS and `docs/FEATURES.md`.
+- Commands run (`notch165`, Python 3.12.12): `python3 -m pytest -q`: 2545 passed, 301 skipped; `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped; with the local MLIR-AIR build, Chrome and Playwright: 2629 passed, 274 skipped, 0 failed.
+- Known limitations: `nest` with a named source; `pieces` not in `to_attr`, the explorer or AIR.
+- Proposed next task (not authorized): roadmap review and milestone 04 design questions.
+
+### 2026-12-04 — milestone 03 implementation
+
+- Commit / branch: uncommitted, on `main` at `2e0a185`.
+- Selected task and approved decisions: `03_layout_binding`; D29.
+- Status: implemented; awaiting architectural review.
+- Reused existing functionality: `Layout`, `bind_tree`, rules R1–R5 (`composition._match`), `dataclasses.replace`, `Composed.replace`, `linearize` / `delinearize`.
+- Changed files and rationale: see the implementation record in `03_layout_binding/TODO.md`.
+- Commands run: `notch165`, Python 3.12.12. `python3 -m pytest -q`: 2543 passed, 301 skipped. `python3 -m pytest -q docs/unified_layout`: 28 passed, 3 skipped. With the local MLIR-AIR build, Chrome and Playwright: 2627 passed, 274 skipped, 0 failed.
+- Examples: `examples/layout_binding.py`.
+- Known limitations: `pieces` is not shown by `to_attr`, the explorer or AIR.
+- Proposed next task (not authorized): the user's review, then a commit.
+
+### 2026-12-04 — milestone 03 design
+
+- Commit / branch: uncommitted, on `main` at `2e0a185`.
+- Selected task: `03_layout_binding`, design review only. Approved decisions: none yet.
+- Status: in progress; API proposed, awaiting review.
+- Prerequisites checked: milestones 01 (`0dbb25d`) and 02 (`2e0a185`) committed; their APIs exported and tested.
+- Reused existing functionality: everything; no code changed.
+- Changed files: `03_layout_binding/TODO.md` (status, checklist, reconciliation corrections, proposal, choices L1–L10), this file.
+- Commands run: read-only probes of `Layout`, `bind`, `bind_tree`, `BoundMap` and `DistributedView` with `python3`; no test run (no code change).
+- Known limitations and decisions still open: L1–L10 in the TODO; O03, O10 and O21 until approved; O15 stays with 04.
+- Proposed next task (not authorized): implement the approved 03 API.
 
 ### 2026-12-04 — milestone 02 accepted
 

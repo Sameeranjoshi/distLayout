@@ -69,14 +69,28 @@ c.preimage((0,))        # ((2,), (3,))
 c.inverse()             # ValueError: (0,) and (1,) both go to (1,)
 ```
 
-Endpoints match when the shapes are equal and, if both are named, the names are too. An anonymous endpoint accepts a named one; a named one never accepts an anonymous one (name it with `.on`), so a map with a named source does not `bind` yet. Only the last part of a composition may replicate. `to_attr`, `nest`, the explorer and AIR read a composition in its flat form, so their output is flat. A table over pieces with several coordinates (`TableMap(...).on((2, 3))`) answers map queries and composes, but cannot be bound.
+Endpoints match when the shapes are equal and, if both are named, the names are too. An anonymous endpoint accepts a named one; a named one never accepts an anonymous one (name a map's side with `.on`, a cut's pieces with `Layout(..., pieces="name")`). Only the last part of a composition may replicate. `to_attr`, `nest`, the explorer and AIR read a composition in its flat form, so their output is flat. A table over pieces with several coordinates (`TableMap(...).on((2, 3))`) answers map queries and composes, but cannot be bound.
 
 ### 3. Binding: attach a layout to existing data
 
 | Name | Module | Meaning |
 |---|---|---|
 | `DataSource(handle, global_shape, origin=, extent=)` | `view` | The existing buffer or tensor; no copy |
-| `bind(source, decomposition, map)` | `view` | Returns a `DistributedView`; metadata only |
+| `Layout(cut, map, pieces=None)` | `tree` | A reusable (cut, map) pair, tied to no data; `pieces` names the partition domain for a map with a named source |
+| `bind(source, layout, global_shape=)` | `view` | Returns a `DistributedView`; metadata only. A hierarchical layout is refused (use `bind_tree`); `global_shape` is keyword-only here |
+| `bind(source, decomposition, map, global_shape=None)` | `view` | The same without naming the pair; `view.layout` is `Layout(decomposition, map)` |
+
+A view keeps the layout it realizes in `view.layout`; `view.decomposition` and `view.mapping` are its `cut` and `map`, unchanged. A `Layout` checks at construction what needs no shape (a map's named source against `pieces`, the number of cut rules and, for `Block` / `UnevenBlock`, the part counts); the rest is checked at binding. Replace one decision with `dataclasses.replace(layout, map=...)`. `pieces` is honoured by Python binding only (`bind`, `bind_tree`, `TreeView.flatten`): `nest` still refuses a map with a named source, and `to_attr`, the explorer and AIR do not carry the name. Data, computation and spatial placement use the same two objects (`examples/layout_binding.py`):
+
+```python
+WORKERS = Domain((4, 2), "workers")
+data = Layout(Decomposition(Block(0, 4), Block(1, 2)), Map(Grid((4, 2)), {0: 0, 1: 1}).on((4, 2), WORKERS))
+compute = Layout(Decomposition(Block(0, 8)),
+                 OwnerMap(Grid((4, 2)), {0: "t0 floordiv 2", 1: "t0 mod 2"}).on(8, WORKERS))
+a = bind(DataSource(None, (8, 4)), data)
+c = bind(Domain((8, 4), "iterations"), compute)
+a.mapping.destination == c.mapping.destination      # True: one worker space
+```
 
 `DistributedView` queries:
 
@@ -101,8 +115,8 @@ Endpoints match when the shapes are equal and, if both are named, the names are 
 
 | Name | Module | Meaning |
 |---|---|---|
-| `Layout(cut, map, level=, inner=, overrides=)` | `tree` | One level of the hierarchy; `inner` is the next level |
-| `bind_tree(source, layout)` | `tree` | Returns a `TreeView` |
+| `Layout(cut, map, level=, inner=, overrides=, pieces=)` | `tree` | One level of the hierarchy; `inner` is the next level |
+| `bind_tree(source, layout)` | `tree` | Returns a `TreeView`; `tree.layout` is `layout` itself, a node's `view.layout` its leaf layout (a copy without `inner` / `overrides`) |
 | `TreeView` | `tree` | `primary_owner`, `holders`, `held_regions`, `local_index`, `global_index`, `classes`, `fit`, `flatten`, `validate` |
 | `Fit` | `tree` | One memory level: the fullest memory on it, and what it would take to fit (from `TreeView.fit`) |
 

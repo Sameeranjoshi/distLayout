@@ -18,7 +18,6 @@ import pytest
 from combos import random_view
 from distlayout import (AxisRule, Block, Box, DataSource, Decomposition, Domain, Grid, Map, TableMap, UnevenBlock,
                         bind, delinearize, linearize)
-from distlayout.view import _rowmajor, _unrowmajor
 
 SEEDS = range(80)
 ROOT = Path(__file__).resolve().parents[1]
@@ -118,8 +117,8 @@ def test_default_order_is_unchanged(seed):
     g = Grid(shape)
     assert list(g.coords()) == list(product(*(range(s) for s in shape))) == list(g.coords("C"))
     for k, c in enumerate(g.coords()):
-        assert g.linearize(c) == linearize(c, shape) == _rowmajor(c, shape) == k
-        assert g.delinearize(k) == delinearize(k, shape) == _unrowmajor(k, shape) == c
+        assert g.linearize(c) == linearize(c, shape) == k
+        assert g.delinearize(k) == delinearize(k, shape) == c
     table = [rng.randrange(g.size) for _ in range(rng.randint(1, 6))]
     tm = TableMap(g, table)
     assert tm.linear() == table == [g.linearize(c) for c in tm.table]

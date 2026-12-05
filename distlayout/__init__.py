@@ -1,6 +1,6 @@
 """distlayout: distributed data layouts over existing tensors and buffers.
 
-    Data source + Decomposition + Mapping  --bind-->  DistributedView
+    Data source + Layout(Decomposition, Mapping)  --bind-->  DistributedView
     DistributedView + requested region     --plan-->  MaterializationPlan
 
 The core has no dependencies. ``distlayout.backends.air`` lowers a view to

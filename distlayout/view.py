@@ -21,9 +21,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from typing import Any, Dict, Iterator, List, Optional, Sequence, Tuple
 
+from .composition import _check_pieces
 from .decomposition import Decomposition, PartitionId
 from .mapping import Coord, Mapping, as_placement
-from .region import Box, Index, as_index
+from .region import Box, Domain, Index, as_index, delinearize, linearize
 
 
 @dataclass(frozen=True)
@@ -100,11 +101,27 @@ class DistributedView:
     (owner maps such as cyclic), every PE's local buffer is a stack of tiles,
     ``(slot, *tile_shape)``, slot ``s`` being the PE's s-th piece in piece
     order; with tiles of different shapes it is flat, ``(n_elements,)``.
+
+    ``layout`` is the leaf :class:`~distlayout.tree.Layout` this view realizes:
+    the one given to :func:`bind`, or one built from the two arguments.
+    ``decomposition`` and ``mapping`` are its ``cut`` and ``map``, unchanged.
     """
 
-    def __init__(self, source: DataSource, decomposition: Decomposition, mapping: Any) -> None:
-        decomposition.check(source.global_shape)
-        mapping.check(decomposition.num_parts(source.global_shape))
+    def __init__(self, source: DataSource, decomposition: Decomposition, mapping: Any, *,
+                 layout: Any = None) -> None:
+        from .tree import Layout                       # tree imports this module
+        shape = source.global_shape
+        try:
+            decomposition.check(shape)
+        except ValueError as e:
+            raise ValueError(f"bind: the decomposition {decomposition!r} does not fit shape {shape}: {e}") from e
+        pieces = Domain(decomposition.num_parts(shape), None if layout is None else layout.pieces)
+        try:
+            _check_pieces(mapping, pieces)
+        except ValueError as e:
+            raise ValueError(f"bind: the map does not accept the pieces {pieces!r} of {decomposition!r} "
+                             f"on shape {shape}: {e}") from e
+        self.layout = Layout(decomposition, mapping) if layout is None else layout
         self.source = source
         self.decomposition = decomposition
         self.mapping = mapping
@@ -212,7 +229,7 @@ class DistributedView:
                     return off
                 if self._tile is not None:
                     return (slot,) + off
-                return (base + _rowmajor(off, r.size),)
+                return (base + linearize(off, r.size),)
             base += r.volume
         raise KeyError(f"PE {tuple(pe)} does not hold element {index} (it holds {', '.join(map(str, regs)) or 'nothing'})")
 
@@ -231,7 +248,7 @@ class DistributedView:
                 if k < r.volume:
                     break
                 k -= r.volume
-            off = _unrowmajor(k, r.size)
+            off = delinearize(k, r.size)
         return tuple(l + o for l, o in zip(off, r.offset))
 
     # -- source coordinates -------------------------------------------------
@@ -332,28 +349,36 @@ class DistributedView:
         return f"DistributedView({self.to_attr()})"
 
 
-def _rowmajor(off: Index, size: Index) -> int:
-    k = 0
-    for o, s in zip(off, size):
-        k = k * s + o
-    return k
-
-
-def _unrowmajor(k: int, size: Index) -> Index:
-    out = []
-    for s in reversed(size):
-        out.append(k % s)
-        k //= s
-    return tuple(reversed(out))
-
-
-def bind(source: Any, decomposition: Decomposition, mapping: Any,
+def bind(source: Any, decomposition: Any, mapping: Any = None,
          global_shape: Optional[Sequence[int]] = None) -> DistributedView:
     """Attach a layout to existing data. Metadata only: nothing is copied.
 
+    Two forms::
+
+        bind(source, layout, *, global_shape=None)
+        bind(source, decomposition, mapping, global_shape=None)
+
     ``source`` is a :class:`DataSource`, or any handle with a ``.shape`` (taken
     as a global source of that shape), or any handle plus ``global_shape``.
+
+    ``layout`` is a leaf :class:`~distlayout.tree.Layout`; one with ``inner`` or
+    ``overrides`` is refused (use :func:`~distlayout.tree.bind_tree`). Its
+    ``pieces`` names the decomposition's partition domain for the map's source.
     """
+    from .tree import Layout                           # tree imports this module
+    layout = None
+    if isinstance(decomposition, Layout):
+        layout = decomposition
+        if mapping is not None:
+            raise TypeError("bind: a Layout already has its map; use bind(source, layout, global_shape=...)")
+        if layout.inner is not None or layout.overrides is not None:
+            raise ValueError("bind: this Layout is hierarchical (it has inner or overrides) and bind would drop "
+                             "those levels; use bind_tree(source, layout)")
+        decomposition, mapping = layout.cut, layout.map
+    else:
+        if mapping is None:
+            raise TypeError("bind: a mapping is required with a decomposition: "
+                            "bind(source, decomposition, mapping), or bind(source, layout)")
     if not isinstance(source, DataSource):
         shape = global_shape if global_shape is not None else _shape_of(source)
         if shape is None:
@@ -361,7 +386,7 @@ def bind(source: Any, decomposition: Decomposition, mapping: Any,
         source = DataSource(source, shape)
     elif global_shape is not None and as_index(global_shape) != source.global_shape:
         raise ValueError("global_shape disagrees with the DataSource")
-    return DistributedView(source, decomposition, mapping)
+    return DistributedView(source, decomposition, mapping, layout=layout)
 
 
 def _shape_of(handle: Any) -> Optional[Tuple[int, ...]]:

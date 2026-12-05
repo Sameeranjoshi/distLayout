@@ -32,6 +32,7 @@ Status vocabulary: **direction agreed** (design principle); **proposed** (specif
 | D26 | implemented (2026-12-04, 01) | Milestone 01 accepted: decisions 1–14 confirmed; private enumeration copies and the coverage contract accepted; the per-piece `bounds` cost deferred as a documented improvement. See the D26 entry. |
 | D27 | implemented (2026-12-04, 02) | Milestone 02 design approved: explicit `BoundMap` from `.on(source, destination=None)` (M3); endpoint rules R1–R3, R5 and strict R4 (M5); structure-preserving `Composed(parts)` with `flat()` for existing consumers (M7); mixed bound/unbound composition rules; flat `nest` / `to_attr` output. See the D27 entry. |
 | D28 | implemented (2026-12-04, 02) | Milestone 02 accepted: the four reported deviations approved; strict R4 kept at `bind` as a `ValueError` whose diagnostic says explicit association of named sources with partition domains belongs to milestone 03. See the D28 entry. |
+| D29 | implemented (2026-12-04, 03) | Milestone 03 accepted: `bind(source, layout)`, `Layout(pieces=)`, `view.layout`, static endpoint checks at construction, `Layout` stays in `tree.py`, no `view.destination`; Q1–Q4 accepted. See the D29 entries. |
 
 ## Open decisions (resolve locally before implementation)
 
@@ -158,3 +159,34 @@ Mapping from earlier question lists:
 - **Deferred to 03:** explicit association of named domains with partition domains at binding; the `view.py` enumeration copies.
 - **Approval:** the user, 2026-12-04 ("Milestone 02 is accepted, subject to one final compatibility check"). **Evidence:** the milestone 02 commit.
 - **Supersedes:** the "awaiting review" status of D27.
+
+### 2026-12-04 — D29: milestone 03 design approved with revisions
+
+- **Decision** (review IDs as in [`03_layout_binding/TODO.md`](03_layout_binding/TODO.md)):
+  - **L1 (O03, O10):** add `bind(source, layout, *, global_shape=None)`; every existing form is kept. The existing `Layout` is the one layout type.
+  - **L2:** `Layout(..., pieces=None)` names the decomposition's resulting piece domain; the decomposition and the map are not modified.
+  - **L3 (revised):** every statically determinable endpoint invariant is checked at `Layout` construction; shape- and extent-dependent checks at binding; R1–R5 stay strict.
+  - **L4:** explicit layout binding keeps the exact instance in `view.layout`; legacy binding constructs an equivalent one.
+  - **L5:** `bind` refuses a hierarchical layout and points to `bind_tree`; never binds only the root.
+  - **L6 (revised):** contextual `ValueError` / `TypeError` naming the component, the endpoints and the violated requirement; no custom exception types.
+  - **L7:** shared spaces through named destination domains; no grouping container, no role annotation, no `view.destination`.
+  - **L8:** `DataSource.domain` deferred until a consumer needs it.
+  - **L9 (alternative):** `Layout` stays in `tree.py`; `view.py` imports it locally.
+  - **L10 (O21):** existing APIs and call forms keep working; no deprecations.
+- **Alternatives:** the choices table in the milestone 03 TODO.
+- **Rationale:** the smallest additive form; no public class moves to solve an import cycle.
+- **Approval:** the user, 2026-12-04 ("Approved with revisions. Proceed to implementation"). Acceptance of the implementation is pending.
+- **Evidence:** the implementation record in the TODO; `tests/test_layout_binding.py`; not committed.
+- **Supersedes:** strict R4's "does not bind until milestone 03" limitation in D28.
+
+### 2026-12-04 — D29 accepted: milestone 03 complete
+
+- **Decision:** the milestone 03 implementation is accepted. Q1–Q4 of the implementation report are accepted:
+  - **Q1:** an unbound map declares no source, so its compatibility is checked at binding; no inference to check it earlier.
+  - **Q2:** `TreeView.layout` is the original tree; a non-leaf node's `view.layout` is a derived, rebindable leaf layout; explicit leaf binding keeps the exact instance. Documented in `TreeView` and the README.
+  - **Q3:** `nest` is unchanged; `TreeView.flatten` with named-source maps is verified (`test_flatten_with_named_sources_matches_the_tree`: owners and holders agree with the tree on every element; the flat view carries no endpoint names, as `nest` output never does). Direct `nest` with a named source is deferred.
+  - **Q4:** explicit repetition of shapes and names is kept; ergonomics revisited when there are more consumers.
+- **Deferred:** `nest` with a named-source map; `pieces` in `to_attr`, the explorer and AIR (serialization in 09).
+- **Approval:** the user, 2026-12-04 ("Accepted, with one minor validation requirement. M03 may proceed to commit and completion"). **Evidence:** the milestone 03 commit.
+- **Supersedes:** the "awaiting review" status of D29.
+
