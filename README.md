@@ -149,6 +149,7 @@ a.mapping.destination == c.mapping.destination      # True: one worker space
 | `copy_kernel` | `backends.air` | A complete `air.api` launch that scatters through the layout and gathers back |
 | `solve` | `backends.schedule` | Invert an owner map into a closed form for "which pieces does PE x hold" |
 | `render_explorer`, `to_spec` | `viz` | Build the interactive explorer page |
+| `visualize` | `viz` | Draw any bound views (and supplied plans, problems, diagnostics) as one self-contained page |
 
 ### 8. Spatial layout: place segments and herds on PEs
 
@@ -607,6 +608,33 @@ python3 examples/gallery.py          # writes docs/explorer.html, open it in a b
 - **Export SVG** of the picture.
 
 For your own views, use `distlayout.viz.render_html(view, halo=1, mlir=text)` or `render_explorer([(name, view, opts), ...])`. The page runs a JavaScript port of the v0 layout rules so the builder updates live. `tests/test_viz.py` checks in a headless browser that it agrees with the Python library on every preset.
+
+### Your own layouts: `visualize`
+
+```python
+from distlayout.viz import visualize
+
+visualize(view)                                              # one DistributedView or TreeView
+visualize({"data": data, "compute": compute, "out": out},   # several independent views, by stable id
+          relations=[{"id": "reads", "plans": access_plans(data, compute, offsets),
+                      "at": "compute", "source": "data", "offsets": offsets},
+                     {"id": "writes", "plans": output_plans(out, compute), "at": "out", "source": "compute"}],
+          problems={"data": placement_problems(data)},
+          diagnostics=[("out", error)],                     # exceptions or strings, shown as given
+          labels={"data": "A"}, title="my layout", filename="layout.html")
+```
+
+`visualize` returns one self-contained HTML page (no server, network or AIR) and writes it to `filename` if given. Python resolves every fact with the library's own queries: the pieces and their regions, each piece's primary owner and all holders, tree paths with global regions, and plan entries as `access_plans` / `output_plans` return them (`src_pe`, `local`, compute box and offset indices, `None` for a request clipped to nothing). The page only looks these facts up, so a cut rule or map the explorer has never seen is drawn without changing it; `python3 examples/visualize.py` writes three examples.
+
+- **Layers** have stable ids (the dict keys; one view is `"view"`) and free display labels; each can be hidden. Flat layers that `shared_workers` accepts together are linked: selecting a worker (click, or search `(1,0)` or a piece `P(1,0)`) highlights what it holds in every linked layer. A tree is not linked (not supported, which the page says, rather than incompatible).
+- **Relations** name their endpoints: `at` is the layer whose workers request (`plan.pe`), `source` the layer the plans are made on (its holders are `src_pe`, its tensor holds the regions). Read and output plans are told apart by their structure. Arrows (holder to requesting worker, summed over remote parts) and the selected worker's request outlines are drawn on the source layer.
+- **Text:** Python that rebuilds the layout is shown, marked runnable, only where the generator is exact (global source, `Block` / `UnevenBlock` rules, a placement map); otherwise the view's description and `#dist.layout` text.
+- **Large layouts:** documents are region based, so the tensor's extent does not matter; cost grows with pieces, workers and plan entries. The picture shows at most 48 × 64 sampled elements (labelled), above 4,096 pieces or workers the worker cards are collapsed (labelled), and a tree with more than 256 leaf worker paths shows a labelled summary (pieces per level) instead of its tree panel. Sampling and collapsing never drop a fact from the document.
+- **Renderer limits,** reported as diagnostics instead of a drawing: tensors of rank above 2, and a replicated piece with a subtree. Interior (non-leaf) tree paths are not selectable, and request outlines are drawn on rank-2 tensors only. Invalid layer ids, relation endpoints, plans or metadata raise `ValueError` / `TypeError`. User text is embedded so it cannot end the page's script.
+
+The document format is `distlayout.viz/1` (`distlayout/viz_facts.py`); it is internal for now (no JSON import or export API). `tests/test_visualize.py` checks, in a headless browser, that every drawn owner, holder, worker card, plan line and message equals the library's answer, for layouts defined only in the test.
+
+**Scaling (measured, no guarantee):** about 100 bytes per piece (a 50,000-piece layer is about 4.8 MB); repaint stays bounded by the sampled picture and collapsed cards. Building the plans themselves is the slow part: `access_plans` grows roughly with workers² (about 7.5 s at 256 workers with five offsets).
 
 ## Tests
 

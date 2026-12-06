@@ -4,7 +4,7 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 
 **Snapshot:** 2026-12-04, scaffold installed (previous snapshot: December 2–3 discussion).
 **Current phase:** post-feasibility, design consolidation.
-**Next authorized action:** none. Milestone 07 is complete (D33). The committed milestone is reviewed and summarized before 08 is selected.
+**Next authorized action:** none. Milestone 09 complete (D34 accepted); M08 remains paused.
 
 | Item | Status | Evidence |
 |---|---|---|
@@ -20,8 +20,8 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | 05 verification/constraints | **Complete within revised scope** (2026-12-05; D31); cross-layout compatibility moved to 07 | [`05_verification_constraints/TODO.md`](05_verification_constraints/TODO.md), implementation record and acceptance; `tests/test_spatial_legality.py`; `examples/spatial_legality.py`; the milestone 05 commit |
 | 06 transformations | **Complete** (2026-12-05; D32), consolidation | [`06_transformations/TODO.md`](06_transformations/TODO.md), implementation record; `tests/test_transformations.py`; `examples/transformations.py` |
 | 07 access/communication | **Complete** (2026-12-05; D33) | [`07_access_communication/TODO.md`](07_access_communication/TODO.md), implementation record and acceptance; `tests/test_access.py`; `examples/access.py`; the milestone 07 commit |
-| 08 AIR Python | Not started; reconciled | [`08_air_python/TODO.md`](08_air_python/TODO.md) |
-| 09 explorer | Not started; reconciled (regeneration baseline done in 00) | [`09_explorer/TODO.md`](09_explorer/TODO.md) |
+| 08 AIR Python | Paused after the upstream feasibility investigation | [`08_air_python/TODO.md`](08_air_python/TODO.md) |
+| 09 explorer | **Complete** (2026-12-06; D34), revised scope: generic `viz.visualize` | [`09_explorer/TODO.md`](09_explorer/TODO.md), implementation record; `tests/test_visualize.py`; `examples/visualize.py` |
 | 10 examples/stability | Not started; incremental with each milestone | [`10_examples_stability/TODO.md`](10_examples_stability/TODO.md) |
 | 90 future research | Deferred; not authorized | [`90_future_research/TODO.md`](90_future_research/TODO.md) |
 
@@ -39,15 +39,36 @@ Milestone progress only. What the library implements is in [`docs/FEATURES.md`](
 | Memory accessibility per hierarchy level (O18 partly resolved) | 08 |
 | Silent rank truncation in `Box.contains_box`, `Box.intersect`, `Box.shift` and `DistributedView.source_region` (known correctness bugs; `plan` fixed in 07) | future, needs separate approval |
 | Arbitrary holes inside a domain and target-aware reservation (O17); compute replication (O24; refused by `access_plans` / `output_plans`) | unresolved, unscheduled |
-| Placement problems not shown in the explorer | 09 |
+| Placement problems shown only in `visualize` documents, not in the legacy tabs | future, unscheduled |
 | A stacked parent piece with children is refused; a tree with overrides does not flatten | future, unscheduled (D30 H12) |
 | No coarsen, translate or reshape; a recut re-targets override keys silently (documented); `dataclasses.replace` fails on `Decomposition`, `UnevenBlock`, `OwnerMap`, `Composed` (rebuild them; `Composed.replace`) | future, unscheduled (D32 T3, T7, T8) |
 | A 2-D `TableMap` does not bind, so a 2-D `OwnerMap` placement cannot be stored as its inverse | future, unscheduled |
-| Interior paths and `subtree` not in the explorer or `to_attr`; trees not emitted to AIR; AIR herd-coordinate convention and depth limits | 09, 08 |
+| Interior (non-leaf) paths and `subtree` not queryable in the explorer (`visualize` draws leaf paths and the tree panel); not in `to_attr`; trees not emitted to AIR; AIR herd-coordinate convention and depth limits | future, 08 |
 | No experimental AIR program has been executed; the placement-pass run behind `mlir/*placed.mlir` was not reverified (needs `air-opt`) | 08 |
+| `access_plans` costs roughly O(workers²) through `plan` (6–7 s at 256 workers, five offsets) | future, unscheduled (M09 Q9) |
+| `visualize` payload grows about 100 B per piece (50,000 pieces ≈ 4.8 MB); rank > 2 tensors, replicated subtrees, interior paths and linked trees not drawn | future, unscheduled (M09) |
 | Playwright install and MLIR-AIR wheel install steps not verified (existing copies used) | 10 |
 
 ## Update log
+
+### 2026-12-06 — milestone 09 accepted
+
+- Commit / branch: the milestone 09 commit, on `main` after `0ce1de4`.
+- Decisions: Q-A (D1–D6) accepted; Q-B explicit holders kept; Q-C tree-panel summary above 256 leaf paths added; Q-D D34 accepted. M08 remains paused.
+- Commands run (`notch165`, Python 3.12.12): without AIR, with Chrome and Playwright, `python3 -m pytest -q` 2757 passed, 299 skipped; `python3 -m pytest -q docs/unified_layout` 30 passed, 1 skipped; with the local MLIR-AIR build (`tests docs/unified_layout`) 2839 passed, 274 skipped, 0 failed. `docs/explorer.html` regenerated.
+- Evidence and coverage limits: `09_explorer/TODO.md`, section "Acceptance".
+- Proposed next task (not authorized): none selected.
+
+### 2026-12-05 — milestone 09 implementation
+
+- Commit / branch: uncommitted, on `main` at `0ce1de4`.
+- Selected task and approved decisions: `09_explorer`, revised scope (generic visualization interface); final contract with Q1–Q9 and requirements 1–7 (D34 proposed). M08 paused.
+- Status: implemented; awaiting final review.
+- Reused existing functionality: the explorer's `draw`, sampling, tree panel, arrows, outlines, SVG export and styles; `tree_pes`, `spec_code`, `to_attr`; library queries and `shared_workers`; the Playwright harness `tests/browser.py`.
+- Changed files: `distlayout/viz_facts.py` (new), `distlayout/viz.py`, `docs/explorer.html` (regenerated), `tests/test_visualize.py` (new), `examples/visualize.py` (new), `README.md`, `docs/FEATURES.md`, `09_explorer/TODO.md`, `DECISIONS.md`, this file.
+- Commands run (`notch165`, Python 3.12.12): `python3 -m pytest -q` 2751 passed, 304 skipped; `python3 -m pytest -q docs/unified_layout` 28 passed, 3 skipped; with the local MLIR-AIR build, Chrome and Playwright (`tests docs/unified_layout -rs`) 2838 passed, 274 skipped, 0 failed. `docs/explorer.html` regenerated with `examples/gallery.py` (template change only).
+- Known limitations: the implementation record in `09_explorer/TODO.md`.
+- Proposed next task (not authorized): final review of 09.
 
 ### 2026-12-05 — milestone 07 accepted
 

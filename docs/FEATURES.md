@@ -121,6 +121,9 @@ Where distlayout stands overall. This is the one list to keep current: update it
 | Unit tests and seeded combination suite with independent oracles | ✅ |
 | Runs against real `air.api` | ✅ |
 | Interactive explorer, kept equal to Python by a browser test | ✅ |
+| `viz.visualize`: any bound flat or tree views, supplied plans, placement problems and diagnostics drawn from Python-resolved facts, checked against the library in a browser; sampled picture, collapsed cards (> 4,096 pieces or workers) and a summarised tree panel (> 256 leaf paths) | ✅ |
+| Public JSON import / export of the visualization document | ❌ |
+| `visualize` of tensors of rank above 2, replicated subtrees, interior tree paths, linked trees | ❌ |
 | Soak mode (many more seeds on demand) | ❌ |
 | Compiled through to an NPU binary | ❌ |
 | Run on NPU hardware | ❌ |

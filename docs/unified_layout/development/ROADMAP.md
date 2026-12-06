@@ -19,6 +19,8 @@ Feasibility is complete for the current research scope. The next phase is baseli
 
 Minimum early vertical slice: a small block decomposition + independent map + bound view, a mapping replacement, a clear legal/illegal case, and a readable query example. Next vertical slices reuse the existing hierarchy, elementwise and stencil experiments. Integrate AIR early enough to catch abstraction mismatches; do not wait until every conceivable feature is implemented. Examples and tests are produced with each stage, not postponed until stage 10.
 
+**Sequencing (2026-12-06):** 09 was completed before 08, under a revised scope (D34) independent of AIR; 08 remains paused after its upstream feasibility investigation.
+
 The milestone numbering here is local to this workspace and does not automatically correspond to M0–M9 in the earlier design review. Reconcile overlaps and track prior milestone evidence, especially baseline stabilization.
 
 ## Reconciliation with the archived design review (added 2026-12-04)
@@ -35,5 +37,5 @@ Progress is tracked in [`STATUS.md`](STATUS.md), not here. The archived review (
 | M5 Shared worker space | Optional container (only if chosen) | No container; 07 checks a shared worker domain with `shared_workers` (D33) | 03, 07 |
 | M6 AIR consolidation | Phase 1 through `backends/air.py`, one herd-coordinate convention | Not done | 08 (O16, O09) |
 | M7 Readable AIR-MLIR | Golden-text tests | Not done | 08 |
-| M8 Explorer alignment | Tabs consume Python specs, one JS port | Not done | 09 |
+| M8 Explorer alignment | Tabs consume Python specs, one JS port | Done differently in 09 (D34): `viz.visualize` draws Python-resolved facts; legacy tabs keep their JS models | 09 (complete) |
 | M9 Docs and examples | Educational scripts with tests | Not done | 10 |

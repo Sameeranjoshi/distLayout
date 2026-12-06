@@ -30,6 +30,7 @@ from __future__ import annotations
 
 import html
 import json
+import re
 from typing import Any, Dict, List, Optional, Sequence, Tuple
 
 from .decomposition import Block, UnevenBlock
@@ -390,7 +391,7 @@ def render_explorer(entries: Sequence[Tuple[str, DistributedView, Dict[str, Any]
                     title: str = "distlayout explorer") -> str:
     """A page whose presets are ``[(name, view, to_spec kwargs), ...]``."""
     presets = [to_spec(v, title=name, **kw) for name, v, kw in entries]
-    return (_PAGE.replace("%TITLE%", html.escape(title))
+    return (_PAGE.replace("%DOC%", "null").replace("%TITLE%", html.escape(title))
             .replace("%PRESETS%", json.dumps(presets).replace("</", "<\\/"))
             .replace("%COLORS%", json.dumps(PE_COLORS)))
 
@@ -398,6 +399,54 @@ def render_explorer(entries: Sequence[Tuple[str, DistributedView, Dict[str, Any]
 def render_html(view: DistributedView, title: str = "Data layout", **kw: Any) -> str:
     """One view as an explorer page (it is the only preset; the builder still edits it)."""
     return render_explorer([(title, view, kw)], title=title)
+
+
+_MARKERS = re.compile(r"%(TITLE|PRESETS|COLORS|DOC)%")
+
+
+def embed_json(value: Any) -> str:
+    """``value`` as JSON that is safe inside an HTML ``<script>``: no ``<``, ``>``, ``&`` or line separators."""
+    text = json.dumps(value, separators=(",", ":"), ensure_ascii=True, allow_nan=False)
+    return text.replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
+
+
+def visualize(views: Any, *, relations: Sequence[Any] = (), problems: Optional[Dict[str, Any]] = None,
+              diagnostics: Sequence[Any] = (), labels: Optional[Dict[str, str]] = None,
+              title: str = "distlayout", filename: Optional[str] = None) -> str:
+    """Draw bound views as one self-contained HTML page; return it (and write it to ``filename``).
+
+    ``views`` is a ``DistributedView`` or ``TreeView`` (layer id ``"view"``), or a
+    dict ``{layer id: view}``; the ids are stable names, ``labels`` optional
+    display names. Python resolves every fact with the library's own queries
+    (pieces, regions, primary owners, holders, tree paths) and the page only
+    draws them, so any layout the library can bind is drawn without changing
+    the page. Flat layers whose worker domains ``shared_workers`` accepts are
+    linked: selecting a worker selects it in each.
+
+    Optional facts are drawn as given, never recomputed:
+
+    * ``relations``: dicts ``{"id", "plans", "at", "source", "label"?, "offsets"?}``.
+      ``plans`` is an ``access_plans`` or ``output_plans`` result (told apart by
+      its structure), ``at`` the layer whose workers request (``plan.pe``),
+      ``source`` the layer the plans are made on (``src_pe``, regions).
+    * ``problems``: ``{layer id: placement_problems(...)}``.
+    * ``diagnostics``: exceptions or strings, or ``(layer id, exception or string)``.
+
+    The document format is ``distlayout.viz_facts.FORMAT``. A layer the renderer
+    cannot draw (rank above 2, a replicated subtree) is listed as a renderer
+    diagnostic instead. Invalid ids, endpoints or plans raise ``ValueError`` or
+    ``TypeError``.
+    """
+    from .viz_facts import document
+
+    doc = document(views, relations=relations, problems=problems, diagnostics=diagnostics, labels=labels,
+                   title=title)
+    values = {"TITLE": html.escape(title), "PRESETS": "[]", "COLORS": json.dumps(PE_COLORS), "DOC": embed_json(doc)}
+    page = _MARKERS.sub(lambda m: values[m.group(1)], _PAGE)
+    if filename is not None:
+        with open(filename, "w", encoding="utf-8") as f:
+            f.write(page)
+    return page
 
 
 # -- the page -------------------------------------------------------------------------
@@ -445,8 +494,13 @@ font:14px/1.55 ui-monospace,Menlo,Consolas,monospace;white-space:pre;max-height:
 svg text{font-family:Aptos,"Segoe UI",Inter,system-ui,sans-serif}
 .legend{display:flex;flex-wrap:wrap;gap:12px;color:var(--muted);font-size:12px;margin-top:8px}
 .sw{display:inline-block;width:11px;height:11px;border-radius:2px;vertical-align:-1px;margin-right:5px}
+#doc .card{margin-bottom:14px}.dctl{display:flex;flex-wrap:wrap;gap:10px;align-items:center}.dctl .lbl{font-size:13px;font-weight:600;color:var(--muted)}
+.chk{display:inline-flex;gap:5px;align-items:center;margin:0;font-size:13px;color:var(--ink)}.chk input{width:auto}#dsearch{max-width:320px}
+.dlist{font-size:13px}.diag,.prob,.rel{margin:6px 0}.prob{cursor:pointer}.dtext,.dcode{border-top:1px solid var(--line);border-radius:8px;font-size:12.5px;white-space:pre-wrap;max-height:260px}
+.dsel,.relsel{font-size:12.5px;margin:6px 0 0}
 </style></head><body><div class="wrap">
 <h1>%TITLE%</h1>
+<div id="doc" hidden></div>
 <div class="presets" id="presets"></div>
 <div class="main">
  <div class="card">
@@ -470,6 +524,7 @@ svg text{font-family:Aptos,"Segoe UI",Inter,system-ui,sans-serif}
 </div>
 <script>
 const PRESETS=%PRESETS%, COLORS=%COLORS%;
+const DOC=%DOC%;
 const $=id=>document.getElementById(id);
 let cur=null, pinned=null, tab="python";
 
@@ -592,7 +647,7 @@ function plan(L,pe,h){  // halo plan for a single-piece PE (own piece grown by h
   const pieces=[];L.pids.forEach(pid=>{const p=inter(L.region(pid),req);if(p)pieces.push({r:p,local:held.some(m=>contains(m,p)),src:L.peIx(L.primaryOf(pid))})});
   return {held:held[0],req,pieces};
 }
-function pname(pid){return pid.length===0?"P":pid.length===1?`P${pid[0]}`:`P(${pid.join(",")})`}
+function pname(pid){if(pid.name)return pid.name;return pid.length===0?"P":pid.length===1?`P${pid[0]}`:`P(${pid.join(",")})`}
 function mix(hex,t){const n=parseInt(hex.slice(1),16),c=[n>>16,(n>>8)&255,n&255].map(v=>Math.round(v+(255-v)*t));return "#"+c.map(v=>v.toString(16).padStart(2,"0")).join("")}
 function peColor(L,ix){  // color of an owner PE
   const r=L.primRank[ix];if(r===undefined)return "#8896A8";
@@ -600,7 +655,7 @@ function peColor(L,ix){  // color of an owner PE
   const c=[];let k=ix;for(let g=L.grid.length-1;g>=0;g--){c.unshift(k%L.grid[g]);k=Math.floor(k/L.grid[g])}
   const rest=c.slice(1),rc=L.grid.slice(1),ri=rest.reduce((a,v,g)=>a*rc[g]+v,0),rn=rc.reduce((a,b)=>a*b,1);
   return mix(COLORS[c[0]%COLORS.length],rn>1?ri/(rn-1)*0.5:0)}
-function primaryIxOfPe(L,pe){return L.peIx(pe.map((v,g)=>L.replicate.includes(g)?0:v))}
+function primaryIxOfPe(L,pe){if(L.primaryIx)return L.primaryIx(pe);return L.peIx(pe.map((v,g)=>L.replicate.includes(g)?0:v))}
 
 // ---------- text ----------
 function brief(a){return a.length>12?`${a.slice(0,8).join(", ")}, … (${a.length} sizes)`:a.join(", ")}
@@ -650,7 +705,8 @@ function airText(L){
   return `with air.herd([${herd}]) as h:\n  @h.body\n  def _(${names.join(", ")}):\n    a = air.alloc([${loc.join(", ")}], f32, scope=h.private())\n    air.ops.load(a, ${src}[${sub}])`+
     (rep.length?`\n    # ${rep.join(", ")} not in the offset: every PE along it reads the same region (broadcast)`:"")+
     `\n\n# with distlayout:\n#   a = air_backend.alloc_local(view, f32, scope=h.private())\n#   air_backend.load_local(view, a, (${names.join(", ")}${names.length===1?",":""}))`}
-function formula(L,idx){
+function formula(L,idx,pi){
+  if(L.describe)return L.describe(idx,pi);
   const pid=L.partOf(idx);
   if(L.spec.paths)return `element (${idx.join(", ")}) is on PE ${L.table[pid[0]]}: the path ${L.spec.paths[pid[0]]}, one PE coordinate per level.`;
   const pe=L.primaryOf(pid), hs=L.holdersOf(pid);
@@ -664,8 +720,9 @@ function hint(L){return ""}
 function fmtB(b){return b>=1024?(b/1024).toFixed(b%1024?1:0)+" KiB":b+" B"}
 
 // ---------- drawing (SVG) ----------
-function draw(L){
-  const W=Math.min(1600,$("pic").clientWidth||1100), h=+L.spec.halo||0, bytes=+L.spec.bytes||4, budget=(+L.spec.kib||48)*1024;
+function draw(L,el){  // el: {pic, stat, formula}; the playground's own elements by default
+  el=el||{pic:$("pic"),stat:$("stat"),formula:$("formula")};
+  const W=Math.min(1600,el.pic.clientWidth||1100), h=+L.spec.halo||0, bytes=+L.spec.bytes||4, budget=(+L.spec.kib||48)*1024;
   const rank=L.shape.length, ink="var(--ink)", muted="var(--muted)";
   const cap=(x,y,t)=>`<text x="${x}" y="${y}" font-size="12" font-weight="600" fill="${ink}">${t}</text>`;
   const sub=(x,y,t)=>`<text x="${x}" y="${y}" font-size="11.5" fill="${muted}">${t}</text>`;
@@ -674,11 +731,13 @@ function draw(L){
   let rows,cols,at0;
   if(rank===1){const n=L.shape[0],b=L.rules.length?Math.max(...L.rules[0].sizes):n;const w=(b>=4&&b<=64)?b:b>64?64:Math.min(n,32);cols=Math.min(n,w);rows=Math.ceil(n/cols);at0=(r,c)=>r*cols+c<n?[r*cols+c]:null}
   else{rows=L.shape[0];cols=L.shape[1];at0=(r,c)=>[r,c]}
-  const sr=Math.ceil(rows/48), sc=Math.ceil(cols/64), at=(r,c)=>at0(r*sr,c*sc);
-  rows=Math.ceil(rows/sr);cols=Math.ceil(cols/sc);
+  let sr=Math.ceil(rows/48), sc=Math.ceil(cols/64);
+  if(L.raster){const R=L.raster;sr=R.sr;sc=R.sc;if(rank===1){const n=L.shape[0],w0=R.wrap;at0=(r,c)=>r*w0+c<n?[r*w0+c]:null}rows=R.rows;cols=R.cols}  // sampled in Python
+  else{rows=Math.ceil(rows/sr);cols=Math.ceil(cols/sc)}
+  const at=(r,c)=>at0(r*sr,c*sc);
   const pidAt=[], bc={};
   for(let r=0;r<rows;r++){pidAt.push([]);for(let c=0;c<cols;c++){const idx=at(r,c);if(!idx){pidAt[r].push(-1);continue}
-    const pi=L.pidIx(L.partOf(idx));pidAt[r].push(pi);const q=bc[pi]=bc[pi]||[c,r,c+1,r+1];q[0]=Math.min(q[0],c);q[1]=Math.min(q[1],r);q[2]=Math.max(q[2],c+1);q[3]=Math.max(q[3],r+1)}}
+    const pi=L.raster?L.raster.cells[r*cols+c]:L.pidIx(L.partOf(idx));pidAt[r].push(pi);const q=bc[pi]=bc[pi]||[c,r,c+1,r+1];q[0]=Math.min(q[0],c);q[1]=Math.min(q[1],r);q[2]=Math.max(q[2],c+1);q[3]=Math.max(q[3],r+1)}}
   const cutPath=(x0,y0,sx,sy,gap)=>{let d="";for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const p0=pidAt[r][c];if(p0<0)continue;
     if(c+1<cols&&pidAt[r][c+1]>=0&&pidAt[r][c+1]!==p0){const x=x0+(c+1)*sx-gap/2;d+=`M${x},${y0+r*sy-gap/2}v${sy}`}
     if(r+1<rows&&pidAt[r+1][c]>=0&&pidAt[r+1][c]!==p0){const y=y0+(r+1)*sy-gap/2;d+=`M${x0+c*sx-gap/2},${y}h${sx}`}}return d};
@@ -691,8 +750,8 @@ function draw(L){
     const fs=(r1-r0)*ch>=16?11:9.5;if((c1-c0)*cc>=lab.length*fs*0.62+4&&(r1-r0)*ch>=12)s+=`<text x="${(c0+c1)/2*cc}" y="${ty0+(r0+r1)/2*ch+fs*0.36}" font-size="${fs}" fill="${muted}" text-anchor="middle">${lab}</text>`});
   const outerLines=(x0,y0,sx,sy)=>rank<2?"":(L.spec.outer||[]).map(b=>`<rect x="${x0+b.lo[1]/sc*sx}" y="${y0+b.lo[0]/sr*sy}" width="${(b.hi[1]-b.lo[1])/sc*sx}" height="${(b.hi[0]-b.lo[0])/sr*sy}" fill="none" stroke="${ink}" stroke-width="2.4" pointer-events="none"/>`).join("");
   s+=outerLines(.5,ty0+.5,cc,ch);
-  const T=window.__tree;
-  const rulesTxt=T?[`${T.root.pieces.length} outer pieces (solid lines)${T.root.spec.level?" in "+T.root.spec.level:""}`,`${[...new Set(T.leaves.map(l=>l.level).filter(Boolean))].join(", ")||"inner"}: ${new Set(T.root.pieces.map(p=>p.name)).size} inner layout${new Set(T.root.pieces.map(p=>p.name)).size===1?"":"s"} (dashed lines)`]:(L.rules.length?L.rules.map((r,k)=>r.c.sizes&&r.c.sizes.length>12?`t${k}: UnevenBlock(axis=${r.axis}, ${r.c.sizes.length} runs)`:`t${k}: ${ruleRepr(r)}`):["one piece"]);
+  const T=L.tree||window.__tree;
+  const rulesTxt=L.rulesTxt?L.rulesTxt:T?[`${T.root.pieces.length} outer pieces (solid lines)${T.root.spec.level?" in "+T.root.spec.level:""}`,`${[...new Set(T.leaves.map(l=>l.level).filter(Boolean))].join(", ")||"inner"}: ${new Set(T.root.pieces.map(p=>p.name)).size} inner layout${new Set(T.root.pieces.map(p=>p.name)).size===1?"":"s"} (dashed lines)`]:(L.rules.length?L.rules.map((r,k)=>r.c.sizes&&r.c.sizes.length>12?`t${k}: UnevenBlock(axis=${r.axis}, ${r.c.sizes.length} runs)`:`t${k}: ${ruleRepr(r)}`):["one piece"]);
   rulesTxt.forEach((t,k)=>s+=sub(0,ty0+th0+18+k*15,t));
   const tBottom=ty0+th0+18+(rulesTxt.length-1)*15;
   // ② the tensor: same cuts, colored by the owner PE of each piece; kept well apart from ①
@@ -700,49 +759,52 @@ function draw(L){
   const cs=Math.max(4,Math.min(30,Math.floor(AW/cols)-2)), gap=cs>8?2:1, step=cs+gap, tw=cols*step, th=rows*step;
   const y0=ty0, box={};
   s+=`<path d="M${tw0+28},${ty0+Math.min(th0,th)/2} H${X0-28}" stroke="${muted}" stroke-width="1.5" marker-end="url(#ahm)"/>`;
-  s+=cap(X0,14,`② Tensor ${L.shape.join(" × ")}`)+(sr>1||sc>1?sub(X0+150,14,`sampled 1/${rank===1?sr*sc:[sr,sc].join(" × 1/")}`):"");
+  const capT=`② Tensor ${L.shape.join(" × ")}`, axes=rank===1?"axis 0 →, in rows":"axis 0 ↓ · axis 1 →";
+  s+=cap(X0,14,capT)+sub(X0+capT.length*7.4+10,14,axes+(sr>1||sc>1?` · sampled 1/${rank===1?sr*sc:[sr,sc].join(" × 1/")}`:""));
   for(let r=0;r<rows;r++)for(let c=0;c<cols;c++){const idx=at(r,c);if(!idx)continue;
-    const pid=L.partOf(idx),pi=pidAt[r][c],own=L.peIx(L.primaryOf(pid));
+    const pi=pidAt[r][c],pid=L.pids[pi],own=L.peIx(L.primaryOf(pid));
     const x=X0+c*step,y=y0+r*step;const bb=box[pi]=box[pi]||[x,y,x,y];bb[0]=Math.min(bb[0],x);bb[1]=Math.min(bb[1],y);bb[2]=Math.max(bb[2],x+cs);bb[3]=Math.max(bb[3],y+cs);
-    s+=`<rect class="el" data-i="${idx}" data-o="${own}" x="${x}" y="${y}" width="${cs}" height="${cs}" rx="${cs>10?3:1}" fill="${peColor(L,own)}"/>`}
+    s+=`<rect class="el" data-i="${idx}" data-p="${pi}" data-o="${own}" x="${x}" y="${y}" width="${cs}" height="${cs}" rx="${cs>10?3:1}" fill="${peColor(L,own)}"/>`}
   if(cs>=8)s+=`<path d="${cutPath(X0,y0,step,step,gap)}" fill="none" stroke="${ink}" stroke-width="1.4" stroke-dasharray="5 3" pointer-events="none"/>`;
   s+=outerLines(X0-gap/2,y0-gap/2,step,step);
   Object.entries(box).forEach(([pi,[x1,y1,x2,y2]])=>{const lab=pname(L.pids[+pi]),lw=lab.length*7+10;if(x2-x1>=lw+4&&y2-y1>=16){
     const cx=(x1+x2)/2,cy=(y1+y2)/2;
     s+=`<g pointer-events="none"><rect x="${cx-lw/2}" y="${cy-9}" width="${lw}" height="18" rx="9" fill="rgba(23,37,60,.78)"/><text x="${cx}" y="${cy+4}" font-size="11.5" font-weight="700" fill="#fff" text-anchor="middle">${lab}</text></g>`}});
   // ③ PE grid
-  const G=L.grid, gr=G.length>1?G.slice(0,-1).reduce((a,b)=>a*b,1):1, gc=G[G.length-1], halo=h&&L.maxPieces<=1;
+  const coll=!!L.collapsed, units=L.spec.kib===null, fmtV=units?(b=>`${b} el`):fmtB;   // a document counts elements, no budget
+  const G=L.grid, gr=coll?0:G.length>1?G.slice(0,-1).reduce((a,b)=>a*b,1):1, gc=G[G.length-1], halo=h&&L.maxPieces<=1;
   const bw=Math.max(104,Math.min(160,Math.floor((W-8)/gc)-12)), bh=58, bg=halo?34:12, py=Math.max(y0+th,tBottom)+48;
   const rr=L.replicate.filter(g=>L.grid[g]>1);
+  if(coll)s+=sub(0,py+4,`${L.pes.length} workers: cards collapsed (more than ${L.collapsed}); select a worker by search or in the tensor`);
   s+=cap(0,py-14,`③ Mapping layout · grid ${G.join(" × ")}`)+sub(220,py-14,[halo?`halo ${h}`:"",rr.length?`replicated over ${rr.map(g=>"g"+g).join(", ")}`:""].filter(Boolean).join(" · "));
   const pos={};let maxB=0,over=0;
-  L.pes.forEach(pe=>{const i=L.peIx(pe),row=G.length>1?Math.floor(i/gc):0,col=i%gc,x=col*(bw+bg),y=py+row*(bh+bg);pos[i]=[x+bw/2,y+bh/2];
+  (coll?[]:L.pes).forEach(pe=>{const i=L.peIx(pe),row=G.length>1?Math.floor(i/gc):0,col=i%gc,x=col*(bw+bg),y=py+row*(bh+bg);pos[i]=[x+bw/2,y+bh/2];
     const gh=L.spec.ghosts?L.spec.ghosts[i]:0;
-    const ps=L.piecesAt(pe),pl=halo?plan(L,pe,h):null,b=((pl?vol(pl.req):ps.reduce((a,p)=>a+vol(L.region(p)),0))+gh)*bytes;maxB=Math.max(maxB,b);if(b>budget)over++;
-    const frac=Math.min(1,b/budget),own=primaryIxOfPe(L,pe),col2=ps.length?peColor(L,own):"#B9C4D2";
+    const ps=L.piecesAt(pe),pl=halo?plan(L,pe,h):null,b=((pl?vol(pl.req):ps.reduce((a,p)=>a+vol(L.region(p)),0))+gh)*bytes;maxB=Math.max(maxB,b);if(!units&&b>budget)over++;
+    const frac=units?0:Math.min(1,b/budget),own=primaryIxOfPe(L,pe),col2=ps.length?peColor(L,own):"#B9C4D2";
     const label=ps.length===0?"empty":ps.length===1?pname(ps[0]):ps.length<=3?ps.map(pname).join(" "):`${ps.length} pieces`;
     const owned=ps.reduce((a,p)=>a+vol(L.region(p)),0);
     const regs=gh||ps.length>3?`${owned} owned${gh?` + ${gh} ghosts`:""}`:ps.length===0?"—":ps.length===1?rstr(L.region(ps[0])):ps.slice(0,2).map(p=>rstr(L.region(p))).join(" ")+(ps.length>2?" …":"");
     s+=`<g class="pe" data-o="${own}" data-pe="${i}"><rect x="${x}" y="${y}" width="${bw}" height="${bh}" rx="7" fill="${col2}" ${L.isPrimary(pe)?"":`fill-opacity=".55"`}/>`+
-      `<text x="${x+8}" y="${y+16}" font-size="12" font-weight="700" fill="#fff">PE ${i} ← ${label}${L.isPrimary(pe)?"":" · replica"}</text>`+
+      `<text x="${x+8}" y="${y+16}" font-size="12" font-weight="700" fill="#fff">${L.cardName?L.cardName(pe):"PE "+i} ← ${label}${L.isPrimary(pe)?"":" · replica"}</text>`+
       `<text x="${x+8}" y="${y+31}" font-size="10.5" fill="#fff">${regs}</text>`+
       `<rect x="${x+8}" y="${y+40}" width="${bw-52}" height="8" rx="3" fill="rgba(255,255,255,.35)"/>`+
       `<rect x="${x+8}" y="${y+40}" width="${(bw-52)*frac}" height="8" rx="3" fill="${b>budget?"#17253C":"#fff"}"/>`+
-      `<text x="${x+bw-8}" y="${y+48}" font-size="10" font-weight="${b>budget?700:400}" fill="#fff" text-anchor="end">${b>budget?"✕ ":""}${fmtB(b)}</text>`+
-      `<title>PE ${i} (${pe}) holds ${ps.map(p=>pname(p)+" "+rstr(L.region(p))).join(", ")||"nothing"}${pl?`, needs ${rstr(pl.req)}`:""}: ${fmtB(b)} of ${fmtB(budget)}</title></g>`});
-  let arrows="";const pair={};
+      `<text x="${x+bw-8}" y="${y+48}" font-size="10" font-weight="${b>budget?700:400}" fill="#fff" text-anchor="end">${!units&&b>budget?"✕ ":""}${fmtV(b)}</text>`+
+      `<title>${L.wname?L.wname(i):`PE ${i} (${pe})`} holds ${ps.map(p=>pname(p)+" "+rstr(L.region(p))).join(", ")||"nothing"}${pl?`, needs ${rstr(pl.req)}`:""}: ${fmtV(b)}${units?"":" of "+fmtB(budget)}</title></g>`});
+  let arrows="";const pair={},wn=i=>L.wname?L.wname(i):"PE "+i;
   if(halo)L.pes.forEach(pe=>{const dst=L.peIx(pe),pl=plan(L,pe,h);if(!pl)return;pl.pieces.filter(p=>!p.local).forEach(p=>{const a=Math.min(p.src,dst),b=Math.max(p.src,dst),k=a+"-"+b;
     pair[k]=pair[k]||{a,b,n:0,dirs:new Set()};pair[k].n+=vol(p.r);pair[k].dirs.add(p.src===a?"ab":"ba")})});
-  if(!halo&&L.spec.imports)L.spec.imports.forEach(([dst,src,n])=>{const a=Math.min(src,dst),b=Math.max(src,dst),k=a+"-"+b;
+  if(!halo&&!coll&&L.spec.imports)L.spec.imports.forEach(([dst,src,n])=>{const a=Math.min(src,dst),b=Math.max(src,dst),k=a+"-"+b;
     pair[k]=pair[k]||{a,b,n:0,dirs:new Set()};pair[k].n+=n;pair[k].dirs.add(src===a?"ab":"ba")});
   const edge=(x,y,dx,dy)=>{const t=Math.min(Math.abs(dx)>1e-9?(bw/2+4)/Math.abs(dx):1e9,Math.abs(dy)>1e-9?(bh/2+4)/Math.abs(dy):1e9);return [x+dx*t,y+dy*t]};
   const arcs=!halo&&!!L.spec.imports&&G.length===1;let arcDepth=0;
   if(arcs)Object.values(pair).forEach(({a,b,n,dirs})=>{const [x1,y1]=pos[a],[x2]=pos[b],yb=y1+bh/2+3,d=14+12*Math.abs(b-a);arcDepth=Math.max(arcDepth,d);
-    arrows+=`<path d="M${x1},${yb} Q${(x1+x2)/2},${yb+2*d} ${x2},${yb}" fill="none" stroke="#D95455" stroke-width="${Math.min(3,1+n/12)}" ${dirs.has("ab")?'marker-end="url(#ah)"':""} ${dirs.has("ba")?'marker-start="url(#ah2)"':""}><title>PE ${a} ⇄ PE ${b}: ${n} ghost elements</title></path>`});
+    arrows+=`<path d="M${x1},${yb} Q${(x1+x2)/2},${yb+2*d} ${x2},${yb}" fill="none" stroke="#D95455" stroke-width="${Math.min(3,1+n/12)}" ${dirs.has("ab")?'marker-end="url(#ah)"':""} ${dirs.has("ba")?'marker-start="url(#ah2)"':""}><title>${wn(a)} ⇄ ${wn(b)}: ${n} ${L.spec.importsWord||"ghost"} elements</title></path>`});
   else Object.values(pair).forEach(({a,b,n,dirs})=>{const [x1,y1]=pos[a],[x2,y2]=pos[b],dx=x2-x1,dy=y2-y1;
     const [sx,sy]=edge(x1,y1,dx,dy),[ex,ey]=edge(x2,y2,-dx,-dy),diag=Math.abs(dx)>1&&Math.abs(dy)>1;
-    arrows+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#D95455" stroke-width="${diag?1.2:2.2}" ${diag?'stroke-dasharray="4 3"':""} ${dirs.has("ab")?'marker-end="url(#ah)"':""} ${dirs.has("ba")?'marker-start="url(#ah2)"':""}><title>PE ${a} ⇄ PE ${b}: ${n} ${halo?"halo":"ghost"} elements</title></line>`});
-  let H=py+gr*(bh+bg)+4+arcDepth, PW=Math.max(X0+tw,X0+330,gc*(bw+bg),TW);   // room for the captions
+    arrows+=`<line x1="${sx}" y1="${sy}" x2="${ex}" y2="${ey}" stroke="#D95455" stroke-width="${diag?1.2:2.2}" ${diag?'stroke-dasharray="4 3"':""} ${dirs.has("ab")?'marker-end="url(#ah)"':""} ${dirs.has("ba")?'marker-start="url(#ah2)"':""}><title>${wn(a)} ⇄ ${wn(b)}: ${n} ${halo?"halo":L.spec.importsWord||"ghost"} elements</title></line>`});
+  let H=py+gr*(bh+bg)+4+arcDepth+(coll?16:0), PW=Math.max(X0+tw,X0+330,gc*(bw+bg),TW);   // room for the captions
   // ④ graph view: mesh nodes at their positions, colored by owner; cut edges dashed red
   const gv=L.spec.graph;
   if(gv&&rank===1){const P=gv.pos,mx=Math.max(...P.map(p=>p[0])),my=Math.max(...P.map(p=>p[1])),sp=Math.max(14,Math.min(34,Math.floor((W-20)/(my+1)))),gy=H+46;
@@ -762,22 +824,151 @@ function draw(L){
     const drawn={},walk=(n,path,off)=>n.pieces.forEach(p=>{const pth=path.concat([p.pe]),y=rowY(pth.length),x=xOf(pth),px=xOf(path),py=rowY(path.length);
       t+=`<line x1="${px}" y1="${py+11}" x2="${x}" y2="${y-11}" stroke="var(--line)"/>`;
       const lo=p.box.lo.map((v,i)=>v+off[i]),hi=p.box.hi.map((v,i)=>v+off[i]);
-      if(p.child){t+=node(x,y,Math.max(60,cw*Math.max(1,leaves.filter(l=>l.path.slice(0,pth.length).join()===pth.join()).length)-8),(()=>{const full=`${pname(p.pid)} · ${p.name}`,room=cw*leaves.filter(l=>l.path.slice(0,pth.length).join()===pth.join()).length-8;return full.length*6.2<=room?full:pname(p.pid)})(),"var(--bg)",null,`${p.name}, PE (${p.pe.join(",")}): ${rstr({lo,hi})}`);walk(p.child,pth,lo)}
+      if(p.child){t+=node(x,y,Math.max(60,cw*Math.max(1,leaves.filter(l=>l.path.slice(0,pth.length).join()===pth.join()).length)-8),(()=>{const full=`${pname(p.pid)} · ${p.name}`,room=cw*leaves.filter(l=>l.path.slice(0,pth.length).join()===pth.join()).length-8;return full.length*6.2<=room?full:pname(p.pid)})(),"var(--bg)",null,`${p.name}, PE (${p.pe.join(",")}): ${rstr({lo,hi})}`);walk(p.child,pth,T.global?off:lo)}
       else if(!drawn[pth.join()]){drawn[pth.join()]=1;const ix=L.table[T.leaves.findIndex(l=>l.path.join()===pth.join())];t+=node(x,y,cw-6,`PE ${ix}`,peColor(L,ix),ix,`${pth.map(pe=>"("+pe.join(",")+")").join(" → ")}: ${rstr({lo,hi})}`)}});
     walk(T.root,[],L.shape.map(()=>0));s+=t;H=rowY(depth)+24;PW=Math.max(PW,20+nl*cw)}
+  else if(L.treeSummary){const S=L.treeSummary,gy=H+46;   // a large tree: a labelled summary instead of the panel; every fact stays in the document
+    s+=cap(0,gy-24,"④ Tree")+sub(60,gy-24,`summarised: ${S.paths} leaf worker paths (more than ${S.over}); the tree panel is not drawn`);
+    S.levels.forEach((t,k)=>s+=sub(0,gy+k*15,t));s+=sub(0,gy+S.levels.length*15,"select a worker by search or in the tensor to see its path");H=gy+S.levels.length*15+24}
   const mk=(id,d,rx)=>`<marker id="${id}" viewBox="0 0 10 10" refX="${rx}" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="${d}" fill="${id==="ahm"?"#52657B":"#D95455"}"/></marker>`;
-  $("pic").innerHTML=`<div style="overflow-x:auto"><svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${H}" viewBox="0 0 ${PW} ${H}"><defs>${mk("ah","M0,0L10,5L0,10z",8)}${mk("ah2","M10,0L0,5L10,10z",2)}${mk("ahm","M0,0L10,5L0,10z",8)}</defs>${s}${arrows}</svg></div>`;
+  el.pic.innerHTML=`<div style="overflow-x:auto"><svg xmlns="http://www.w3.org/2000/svg" width="${PW}" height="${H}" viewBox="0 0 ${PW} ${H}"><defs>${mk("ah","M0,0L10,5L0,10z",8)}${mk("ah2","M10,0L0,5L10,10z",2)}${mk("ahm","M0,0L10,5L0,10z",8)}</defs>${s}${arrows}</svg></div>`;
   L.maxB=maxB;
   const fit=over?`<b style="color:var(--comm)">${over} PE${over>1?"s":""} over budget</b>`:`<b style="color:var(--ok)">fits</b>`;
   const cap_=Object.assign({},L.spec.capacity||{},{L1:budget});
-  if(T)$("stat").innerHTML=Object.entries(treeLevels(T.root,bytes,{})).map(([lv,b])=>{const c=cap_[lv];return `${lv}: fullest ${fmtB(b)}`+(c?` of ${fmtB(c)} · `+(b<=c?`<b style="color:var(--ok)">fits</b>`:`<b style="color:var(--comm)">needs a split of ${Math.ceil(b/c)}</b>`):"")}).join(" &nbsp; ");
-  else  $("stat").innerHTML=`max ${fmtB(maxB)} / PE of ${fmtB(budget)} · ${fit}`+(pinned?` · vs A (${pinned.name}): ${fmtB(pinned.maxB)} / PE → ${maxB<=pinned.maxB?(pinned.maxB/maxB).toFixed(2)+"× less":(maxB/pinned.maxB).toFixed(2)+"× more"}`:"");
-  const svgEl=$("pic").querySelector("svg");
-  svgEl.querySelectorAll(".el").forEach(e=>{e.onmouseenter=()=>{hl(+e.dataset.o);$("formula").textContent=formula(L,e.dataset.i.split(",").map(Number))};e.onmouseleave=unhl});
-  svgEl.querySelectorAll(".pe").forEach(e=>{e.onmouseenter=()=>hl(+e.dataset.o);e.onmouseleave=unhl});
+  if(units)el.stat.innerHTML=`${L.pes.length} worker${L.pes.length===1?"":"s"} · fullest holds ${maxB} element${maxB===1?"":"s"}`+(coll?" · cards collapsed":"");
+  else if(T)el.stat.innerHTML=Object.entries(treeLevels(T.root,bytes,{})).map(([lv,b])=>{const c=cap_[lv];return `${lv}: fullest ${fmtB(b)}`+(c?` of ${fmtB(c)} · `+(b<=c?`<b style="color:var(--ok)">fits</b>`:`<b style="color:var(--comm)">needs a split of ${Math.ceil(b/c)}</b>`):"")}).join(" &nbsp; ");
+  else  el.stat.innerHTML=`max ${fmtB(maxB)} / PE of ${fmtB(budget)} · ${fit}`+(pinned?` · vs A (${pinned.name}): ${fmtB(pinned.maxB)} / PE → ${maxB<=pinned.maxB?(pinned.maxB/maxB).toFixed(2)+"× less":(maxB/pinned.maxB).toFixed(2)+"× more"}`:"");
+  const svgEl=el.pic.querySelector("svg");
+  const over_=e=>el.hover?el.hover(e):hl(+e.dataset.o), out_=()=>el.leave?el.leave():unhl();   // a document links several pictures
+  svgEl.querySelectorAll(".el").forEach(e=>{e.onmouseenter=()=>{over_(e);el.formula.textContent=formula(L,e.dataset.i.split(",").map(Number),+e.dataset.p)};e.onmouseleave=out_});
+  svgEl.querySelectorAll(".pe").forEach(e=>{e.onmouseenter=()=>over_(e);e.onmouseleave=out_});
   function hl(o){svgEl.querySelectorAll(".el,.pe").forEach(e=>e.style.opacity=+e.dataset.o===o?1:.2)}
-  function unhl(){svgEl.querySelectorAll(".el,.pe").forEach(e=>e.style.opacity="");$("formula").textContent=hint(L)}
-  $("formula").textContent=hint(L);
+  function unhl(){svgEl.querySelectorAll(".el,.pe").forEach(e=>e.style.opacity="");el.formula.textContent=hint(L)}
+  el.formula.textContent=hint(L);
+  return svgEl;
+}
+function svgFile(s,name){  // download one picture as a standalone SVG
+  const css=getComputedStyle(document.documentElement),v=(n,d)=>css.getPropertyValue(n).trim()||d;
+  const txt=new XMLSerializer().serializeToString(s).replace(/var\(--muted\)/g,v("--muted","#52657B")).replace(/var\(--ink\)/g,v("--ink","#17253C")).replace(/var\(--bg\)/g,v("--bg","#FFFFFF"));
+  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"image/svg+xml"}));a.download=String(name).replace(/\W+/g,"_")+".svg";a.click()}
+
+// ---------- documents: facts resolved in Python (distlayout.viz.visualize); the page only looks them up ----------
+function esc(t){return String(t).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c])}
+function cstr(c){return "("+c.join(",")+")"}
+function pathKey(path){return path.map(c=>c.join(",")).join("/")}
+function pathName(path){return path.map(cstr).join("/")}
+function idName(id){return id.length===1?String(id[0]):cstr(id)}
+function docLayout(Lr,large,treeLarge){  // one layer of the document as the drawing's layout object
+  const flat=Lr.kind==="flat", leaves=[];
+  if(flat)Lr.root.pieces.forEach(p=>leaves.push({name:pname(p.id),region:p.region,primary:[p.primary],holders:p.holders.map(h=>[h])}));
+  else{const walk=(node,prefix,name)=>node.pieces.forEach(p=>{const nm=name?name+"/"+idName(p.id):pname(p.id);
+      if(p.child)walk(p.child,prefix.concat([p.primary]),nm);
+      else leaves.push({name:nm,region:p.region,primary:prefix.concat([p.primary]),holders:p.holders.map(h=>prefix.concat([h]))})});
+    walk(Lr.root,[],"")}
+  const grid=flat?Lr.root.grid:Lr.card_grid, peIx=c=>c.reduce((a,v,g)=>a*grid[g]+v,0);
+  const unl=ix=>{const c=[];for(let g=grid.length-1;g>=0;g--){c.unshift(ix%grid[g]);ix=Math.floor(ix/grid[g])}return c};
+  const ixOfKey={}, nameOfIx={};
+  let pes;
+  if(flat){pes=prod(grid.map(n=>[...Array(n).keys()]));pes.forEach(pe=>{ixOfKey[pathKey([pe])]=peIx(pe);nameOfIx[peIx(pe)]=cstr(pe)})}
+  else{pes=Lr.card_cells.map(unl);Lr.paths.forEach((pth,k)=>{ixOfKey[pathKey(pth)]=Lr.card_cells[k];nameOfIx[Lr.card_cells[k]]=pathName(pth)})}
+  const ixOf=path=>ixOfKey[pathKey(path)];
+  const pids=leaves.map((l,k)=>{const a=[k];a.name=l.name;return a});
+  const primIx=leaves.map(l=>ixOf(l.primary)), holdIx=leaves.map(l=>l.holders.map(ixOf)), at={}, primaryAt={};
+  pes.forEach(pe=>at[peIx(pe)]=[]);
+  leaves.forEach((l,k)=>{holdIx[k].forEach(ix=>at[ix].push(pids[k]));primaryAt[primIx[k]]=true});
+  const prim=[...new Set(primIx)].sort((a,b)=>a-b), primRank={};prim.forEach((p,i)=>primRank[p]=i);
+  let tree=null;
+  if(!flat){const conv=node=>({spec:{level:node.level===null?"":esc(node.level)},pieces:[].concat(...node.pieces.map(p=>{const pid=[0];pid.name=pname(p.id);
+      return p.child?[{pid,box:p.region,pe:p.primary,child:conv(p.child),name:esc(p.child.level===null?"":p.child.level)}]:p.holders.map(h=>({pid,box:p.region,pe:h,child:null,name:""}))}))});
+    if(!Lr.tree_collapsed)tree={root:conv(Lr.root),leaves:Lr.paths.map(p=>({path:p,level:""})),global:true}}
+  const levels=[];if(!flat){let n=Lr.root;while(n){levels.push(n.level===null?"·":n.level);const c=n.pieces.find(p=>p.child);n=c?c.child:null}}
+  const perDepth=[];if(!flat){const cnt=(node,d)=>{perDepth[d]=(perDepth[d]||0)+node.pieces.length;node.pieces.forEach(p=>p.child&&cnt(p.child,d+1))};cnt(Lr.root,0)}
+  const rep=flat?Lr.root.replicate.filter(g=>grid[g]>1):[];
+  const L={spec:{halo:0,bytes:1,kib:null,outer:flat?[]:Lr.root.pieces.map(p=>p.region),imports:null,importsWord:"moved"},
+    shape:Lr.shape,grid,rules:[],counts:[leaves.length],exprs:[],table:flat?null:Lr.card_cells,replicate:flat?Lr.root.replicate:[],pids,
+    region:pid=>leaves[pid[0]].region,partOf:null,pidIx:pid=>pid[0],peIx,pes,primaryOf:pid=>unl(primIx[pid[0]]),
+    holdersOf:pid=>holdIx[pid[0]].map(unl),isPrimary:pe=>{const ix=peIx(pe);return !!primaryAt[ix]||at[ix].length===0},
+    piecesAt:pe=>at[peIx(pe)]||[],maxPieces:Math.max(0,...Object.values(at).map(v=>v.length)),uniform:false,placement:false,place:null,prim,primRank,
+    raster:Lr.raster,collapsed:Lr.collapsed?large:0,tree,
+    treeSummary:!flat&&Lr.tree_collapsed?{over:treeLarge,paths:Lr.paths.length,levels:levels.map((lv,d)=>`${esc(lv)}: ${perDepth[d]||0} piece${perDepth[d]===1?"":"s"}`)}:null,
+    rulesTxt:flat?[esc(`${leaves.length} piece${leaves.length===1?"":"s"} on worker grid ${grid.join(" × ")}`+(rep.length?` · replicated over ${rep.map(g=>"g"+g).join(", ")}`:"")),"cut and map evaluated in Python"]
+      :[esc(`${levels.length} levels: ${levels.join(" → ")}`),esc(`${leaves.length} leaf pieces · ${Lr.paths.length} leaf workers (paths)`)],
+    describe:(idx,pi)=>{const l=leaves[pi];return `element (${idx.join(", ")}) · piece ${l.name} ${rstr(l.region)} · primary ${pathName(l.primary)}`+(l.holders.length>1?` · holders ${l.holders.map(pathName).join(" ")}`:"")},
+    wname:ix=>nameOfIx[ix]===undefined?"worker "+ix:nameOfIx[ix],cardName:pe=>nameOfIx[peIx(pe)],
+    primaryIx:pe=>{const ix=peIx(pe);if(primaryAt[ix]||!at[ix].length)return ix;return primIx[at[ix][0][0]]}};
+  return {L,leaves,primIx,holdIx,ixOf,nameOfIx,flat};
+}
+function docMode(D){
+  document.querySelector(".main").style.display="none";document.querySelector(".codecard").style.display="none";$("presets").style.display="none";
+  const root=$("doc");root.hidden=false;
+  const large=(D.limits||{}).large||4096, treeLarge=(D.limits||{}).tree||256, byId={}, groupOf={}, layers={}, outlines={};
+  D.worker_groups.forEach(g=>g.layers.forEach(id=>groupOf[id]=g.id));
+  D.layers.forEach(Lr=>{byId[Lr.id]=Lr;if(!groupOf[Lr.id])groupOf[Lr.id]="own:"+Lr.id});
+  let sel=null;   // {kind:"worker",group,ix,layer} or {kind:"piece",layer,pi}
+  // --- page skeleton: controls, diagnostics, layers, relations ---
+  let h=`<div class="card dctl"><span class="lbl">Layers</span>`+D.layers.map(Lr=>`<label class="chk"><input type="checkbox" checked data-show="${esc(Lr.id)}">${esc(Lr.label)}</label>`).join("")+
+    `<input id="dsearch" class="mono" placeholder="search a worker (1,0) or a piece P(1,0)"><span class="stat" id="dfound"></span></div>`;
+  if(D.diagnostics.length)h+=`<div class="card dlist" id="ddiag"><h2>Diagnostics</h2>`+D.diagnostics.map(d=>`<div class="diag"><b>${esc(d.origin)}</b> · ${esc(d.type)}${d.layer!==null?` · layer ${esc(d.layer)}`:""}<pre class="dtext">${esc(d.text)}</pre></div>`).join("")+`</div>`;
+  if(D.worker_groups.length)h+=`<p class="note">Linked worker domains (shared_workers): `+D.worker_groups.map(g=>`${esc(g.domain)}: ${g.layers.map(id=>esc(byId[id].label)).join(", ")}`).join(" · ")+`. Selecting a worker selects it in every linked layer.</p>`;
+  D.layers.forEach(Lr=>{const pr=D.problems.filter(p=>p.layer===Lr.id),t=Lr.text;
+    h+=`<div class="card dlayer" data-layer="${esc(Lr.id)}"><h2>${esc(Lr.label)} <span class="stat">${esc(Lr.kind)} · id ${esc(Lr.id)}</span></h2>`+
+      `<div class="dpic"></div><div class="formula dformula"></div><div class="bar"><button class="btn dsvg">Export SVG</button><span class="stat dstat"></span></div>`+
+      `<div class="dsel note"></div>`+
+      (pr.length?`<div class="dlist"><h3>Placement problems (${pr.length})</h3>`+pr.map((p,k)=>`<div class="prob" data-k="${k}">${esc(p.text)}</div>`).join("")+`</div>`:"")+
+      `<details><summary>Text</summary>`+(t.python_runnable?`<h3>Python (runnable: rebuilds this layout)</h3><pre class="dcode">${esc(t.python)}</pre>`:`<h3>Description (not runnable Python)</h3><pre class="dcode">${esc(t.repr)}</pre>`)+
+      (t.attr!==null?`<h3>#dist.layout</h3><pre class="dcode">${esc(t.attr)}</pre>`:"")+`</details></div>`});
+  if(D.relations.length)h+=`<div class="card dlist" id="drel"><h2>Relations</h2>`+D.relations.map(r=>{const remote=r.plans.reduce((a,e)=>a+e.transfers.filter(t=>!t.local).length,0),local=r.plans.reduce((a,e)=>a+e.transfers.filter(t=>t.local).length,0),none=r.plans.filter(e=>e.request===null).length;
+      return `<div class="rel" data-rel="${esc(r.id)}"><label class="chk"><input type="checkbox" data-arrows="${esc(r.id)}">arrows</label> <b>${esc(r.label)}</b> <span class="stat">${esc(r.kind||"no plans")} · requested at ${esc(byId[r.at].label)} · made on ${esc(byId[r.source].label)} · ${r.plans.length} plan entries (${none} clipped to nothing) · ${local} local and ${remote} remote parts</span><div class="relsel note"></div></div>`}).join("")+
+      `<p class="note">Arrows are drawn on the layer the plans are made on: from the holder (src) to the requesting worker, summed per pair over remote parts. Select a worker to see its plans; its requests are outlined.</p></div>`;
+  root.innerHTML=h;
+  D.layers.forEach(Lr=>{const card=root.querySelector(`.dlayer[data-layer="${CSS.escape(Lr.id)}"]`),X=docLayout(Lr,large,treeLarge);
+    layers[Lr.id]=Object.assign(X,{Lr,card,el:{pic:card.querySelector(".dpic"),stat:card.querySelector(".dstat"),formula:card.querySelector(".dformula"),
+      hover:e=>show(targetOf(Lr.id,e)),leave:()=>show(sel)}});
+    card.querySelector(".dsvg").onclick=()=>{const s=card.querySelector(".dpic svg");if(s)svgFile(s,Lr.label)};
+    card.querySelectorAll(".prob").forEach(div=>div.onclick=()=>{const p=D.problems.filter(q=>q.layer===Lr.id)[+div.dataset.k],ix=layers[Lr.id].ixOf(p.path);
+      if(ix!==undefined)select({kind:"worker",group:groupOf[Lr.id],ix,layer:Lr.id})})});
+  root.querySelectorAll("input[data-show]").forEach(c=>c.onchange=()=>{layers[c.dataset.show].card.style.display=c.checked?"":"none"});
+  root.querySelectorAll("input[data-arrows]").forEach(c=>c.onchange=()=>{const r=D.relations.find(x=>x.id===c.dataset.arrows);paint(r.source)});
+  $("dsearch").onchange=$("dsearch").oninput=()=>{const q=$("dsearch").value.replace(/\s+/g,"");if(!q){$("dfound").textContent="";select(null);return}
+    for(const Lr of D.layers){const X=layers[Lr.id];
+      for(const ix in X.nameOfIx)if(X.nameOfIx[ix]===q){$("dfound").textContent=`worker ${q} in ${Lr.label}`;select({kind:"worker",group:groupOf[Lr.id],ix:+ix,layer:Lr.id});return}
+      const pi=X.leaves.findIndex(l=>l.name===q);if(pi>=0){$("dfound").textContent=`piece ${q} in ${Lr.label}`;select({kind:"piece",layer:Lr.id,pi});return}}
+    $("dfound").textContent="no worker or piece named "+q};
+  function targetOf(id,e){const d=e.dataset;if(d.pe!==undefined)return {kind:"worker",group:groupOf[id],ix:+d.pe,layer:id};
+    if(d.p!==undefined)return {kind:"worker",group:groupOf[id],ix:+d.o,layer:id};
+    return d.o!==undefined&&d.o!==""?{kind:"worker",group:groupOf[id],ix:+d.o,layer:id}:null}
+  function show(t){  // highlight a worker in its linked layers, or one piece and its holders
+    Object.values(layers).forEach(X=>{const s=X.el.pic.querySelector("svg");if(!s)return;const id=X.Lr.id;
+      const on=!t?null:t.kind==="worker"?(groupOf[id]===t.group?t.ix:undefined):(t.layer===id?t:undefined);
+      s.querySelectorAll(".el,.pe").forEach(e=>{if(on===null){e.style.opacity="";return}if(on===undefined){e.style.opacity="";return}
+        const d=e.dataset;let lit;
+        if(t.kind==="worker")lit=d.pe!==undefined?+d.pe===on:d.p!==undefined?X.holdIx[+d.p].includes(on):+d.o===on;
+        else lit=d.p!==undefined?+d.p===t.pi:d.pe!==undefined?X.holdIx[t.pi].includes(+d.pe):X.holdIx[t.pi].includes(+d.o);
+        e.style.opacity=lit?1:.2})})}
+  function select(t){if(t&&sel&&t.kind===sel.kind&&t.ix===sel.ix&&t.pi===sel.pi&&(t.kind==="worker"?t.group===sel.group:t.layer===sel.layer))t=null;
+    sel=t;details();D.relations.forEach(r=>outlines[r.source]=null);relDetails();Object.keys(layers).forEach(paint);show(sel)}
+  function details(){Object.values(layers).forEach(X=>{const box=X.card.querySelector(".dsel"),id=X.Lr.id;box.textContent="";if(!sel)return;
+    if(sel.kind==="worker"&&groupOf[id]===sel.group){const name=X.nameOfIx[sel.ix];if(name===undefined)return;
+      const held=X.leaves.map((l,k)=>[l,k]).filter(([,k])=>X.holdIx[k].includes(sel.ix));
+      box.textContent=`worker ${name} holds `+(held.length?held.map(([l,k])=>`${l.name} ${rstr(l.region)} (${X.primIx[k]===sel.ix?"primary":"replica"})`).join(", "):"nothing")}
+    else if(sel.kind==="piece"&&sel.layer===id){const l=X.leaves[sel.pi];box.textContent=`piece ${l.name} ${rstr(l.region)}: primary ${pathName(l.primary)}, holders ${l.holders.map(pathName).join(" ")}`}})}
+  function relDetails(){D.relations.forEach(r=>{const box=root.querySelector(`.rel[data-rel="${CSS.escape(r.id)}"] .relsel`);box.textContent="";
+    if(!sel||sel.kind!=="worker"||groupOf[r.at]!==sel.group)return;const X=layers[r.at],w=X.nameOfIx[sel.ix];if(w===undefined)return;
+    const mine=r.plans.filter(e=>X.ixOf([e.worker])===sel.ix);
+    const line=e=>{const where=r.kind==="read"?`box ${e.index[0]}, offset ${e.index[1]}`+(r.offsets?` ${cstr(r.offsets[e.index[1]])}`:""):`owned region ${e.index[0]}`;
+      if(e.request===null)return `${where}: nothing inside the domain (None)`;
+      return `${where}: request ${rstr(e.request)} ← `+e.transfers.map(t=>`${rstr(t.region)} at ${cstr(t.dst_offset)} ${t.local?"local":"from "+cstr(t.src)}`).join("; ")};
+    box.textContent=`worker ${w}: `+(mine.length?"":"no plans");mine.forEach(e=>{const d=document.createElement("div");d.textContent=line(e);box.appendChild(d)});
+    const reqs=mine.filter(e=>e.request!==null).map(e=>e.request);outlines[r.source]=(outlines[r.source]||[]).concat(reqs)})}
+  function paint(id){const X=layers[id],L=X.L;
+    if(X.flat){L.spec.outer=outlines[id]||[];const pairs=[];
+      D.relations.forEach(r=>{const c=root.querySelector(`input[data-arrows="${CSS.escape(r.id)}"]`);if(r.source!==id||!c||!c.checked)return;
+        const A=layers[r.at];r.plans.forEach(e=>e.transfers.forEach(t=>{if(!t.local)pairs.push([A.ixOf([e.worker]),X.ixOf([t.src]),vol(t.region)])}))});
+      L.spec.imports=pairs.length?pairs:null}
+    draw(L,X.el);const s=X.el.pic.querySelector("svg");
+    s.querySelectorAll(".el,.pe").forEach(e=>e.onclick=()=>{const t=targetOf(id,e);if(t)select(t)})}
+  window.__doc={D,layers,select,show:()=>sel,paint};
+  Object.keys(layers).forEach(paint);
 }
 
 // ---------- UI ----------
@@ -827,10 +1018,7 @@ $("shape").onchange=()=>{cur.shape=parseList($("shape").value);cur.cuts=cur.cuts
 $("grid").onchange=()=>{cur.grid=parseList($("grid").value);cur.map=cur.grid.map((_,g)=>cur.map[g]||"");delete cur.mlir;delete cur.air;syncForm();render()};
 ["halo","bytes","kib"].forEach(id=>$(id).oninput=()=>{cur[id]=+$(id).value;if(id==="halo"){delete cur.air;delete cur.mlir}render()});
 $("pin").onclick=()=>{if(window.__last){pinned={name:`${cur.title||"layout"} on ${cur.grid.join("×")}`,maxB:window.__last.maxB};render()}};
-$("svg").onclick=()=>{const s=$("pic").querySelector("svg");if(!s)return;const css=getComputedStyle(document.documentElement);
-  const v=(n,d)=>css.getPropertyValue(n).trim()||d;
-  const txt=new XMLSerializer().serializeToString(s).replace(/var\(--muted\)/g,v("--muted","#52657B")).replace(/var\(--ink\)/g,v("--ink","#17253C")).replace(/var\(--bg\)/g,v("--bg","#FFFFFF"));
-  const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([txt],{type:"image/svg+xml"}));a.download=(cur.title||"layout").replace(/\W+/g,"_")+".svg";a.click()};
+$("svg").onclick=()=>{const s=$("pic").querySelector("svg");if(s)svgFile(s,cur.title||"layout")};
 const P=$("presets"), rowsByGroup={};
 PRESETS.forEach((p,i)=>{const g=p.group||"";let row=rowsByGroup[g];
   if(!row){row=rowsByGroup[g]=document.createElement("div");row.className="pgroup";
@@ -838,7 +1026,7 @@ PRESETS.forEach((p,i)=>{const g=p.group||"";let row=rowsByGroup[g];
   const b=document.createElement("button");b.textContent=p.title||`Layout ${i+1}`;
   b.onclick=()=>{P.querySelectorAll("button").forEach(x=>x.classList.remove("on"));b.classList.add("on");load(p)};row.appendChild(b)});
 if(PRESETS.length<2)P.style.display="none";
-const first=P.querySelector("button");first&&first.classList.add("on");load(PRESETS[0]);
-window.addEventListener("resize",()=>render());
+if(DOC){docMode(DOC);window.addEventListener("resize",()=>Object.keys(window.__doc.layers).forEach(window.__doc.paint))}
+else{const first=P.querySelector("button");first&&first.classList.add("on");load(PRESETS[0]);window.addEventListener("resize",()=>render())}
 window.distlayout={build,composeTree,levels:s=>treeLevels(composeTree(s).root,4,{}),pyText,attrText,airText,plan,parseExpr,strE};
 </script></body></html>"""
