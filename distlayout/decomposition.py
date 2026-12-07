@@ -169,7 +169,12 @@ class UnevenBlock(AxisRule):
     policy: str = "balanced"
 
     def __init__(self, axis: int, parts: Optional[int] = None, sizes: Optional[Sequence[int]] = None,
-                 policy: str = "balanced") -> None:
+                 policy: str = "balanced", *, sizes_: Optional[Sequence[int]] = None) -> None:
+        # ``sizes_`` is the stored field's name; dataclasses.replace passes it by keyword.
+        if sizes_ is not None:
+            if sizes is not None:
+                raise ValueError("UnevenBlock takes sizes= or sizes_=, not both")
+            sizes = sizes_
         if (parts is None) == (sizes is None):
             raise ValueError("UnevenBlock takes exactly one of parts= or sizes=")
         if policy not in ("balanced", "tail"):
@@ -228,7 +233,13 @@ class Decomposition:
 
     rules: Tuple[AxisRule, ...]
 
-    def __init__(self, *rules: AxisRule) -> None:
+    def __init__(self, *rules: AxisRule, **stored: Sequence[AxisRule]) -> None:
+        # ``Decomposition(rules=(...))`` is accepted too: dataclasses.replace passes the field by keyword.
+        if stored:
+            if set(stored) != {"rules"} or rules:
+                raise TypeError(f"Decomposition takes its rules positionally or as rules=(...), not both; "
+                                f"got {sorted(stored)}")
+            rules = tuple(stored["rules"])
         axes = [r.axis for r in rules]
         if len(set(axes)) != len(axes):
             raise ValueError(f"two rules cut the same tensor axis: {axes}")

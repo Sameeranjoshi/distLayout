@@ -280,6 +280,10 @@ def inspect(rows: DistributedView, pattern: CSRPattern, x: Optional[DistributedV
     must be on the same grid. Ghost owners are found by run, not per id.
     """
     x = x or rows
+    for view in (rows, x):
+        if len(view.shape) != 1:
+            raise NotImplementedError(f"the inspector works on 1-D index spaces (vectors / matrix rows); "
+                                      f"got a view of shape {view.shape}")
     if rows.grid.shape != x.grid.shape:
         raise ValueError("rows and x must be laid out on the same grid")
     if rows.shape[0] != pattern.nrows or x.shape[0] != pattern.ncols:

@@ -71,12 +71,19 @@ def _check_uniform(view: DistributedView, what: str) -> None:
             f"no single region formula; {hint}.")
 
 
-def _check_placement(view: DistributedView) -> None:
-    _check_emittable(view)
+def _require_placement(view: DistributedView, what: str) -> None:
+    """Refuse an owner map where the code needs a placement map (cut axis k -> grid axis g)."""
     if _placement(view) is None:
         raise NotImplementedError(
-            f"{view.mapping!r} is an owner map: a PE holds several pieces, so there is no single "
-            f"region per PE. Use for_each_piece / load_local, which loop over the PE's pieces.")
+            f"{what}: {view.mapping!r} is an owner map, which has no per-axis placement (cut axis -> grid "
+            f"axis), so a PE's region is not coord * block and its halo window has no formula. Owner maps "
+            f"with a halo are not emitted yet; without a halo, use for_each_piece / load_local, which loop "
+            f"over the PE's pieces.")
+
+
+def _check_placement(view: DistributedView) -> None:
+    _check_emittable(view)
+    _require_placement(view, "single-region offsets")
     _check_uniform(view, "single-region offsets")
 
 
@@ -211,6 +218,7 @@ def _axis_runs(view: DistributedView, a: int, radius: int, boundary: str):
     everything static agrees -- request size, pads, owned size and position in
     the tile -- and the request start is affine, ``lo0 + (c - c0) * d``.
     """
+    _require_placement(view, "regions and halos")
     n = view.shape[a]
     padded = boundary in ("zero", "pad")
     pb_whole = radius if padded else 0
@@ -269,6 +277,7 @@ def for_each_region(view: DistributedView, coords: Sequence[Any], body: Callable
 
     With concrete ``coords`` (ints) the class is chosen in Python, without branches.
     """
+    _require_placement(view, "for_each_region")
     air = air or _air()
     _check_emittable(view)
     if _placement(view) is None:
@@ -333,6 +342,7 @@ def halo_load(view: DistributedView, dst: Any, coords: Sequence[Any], halo: int,
       an ``air.api`` that supports DMA padding);
     * ``"clip"``: no ghost cells outside the tensor; edge tiles are smaller.
     """
+    _require_placement(view, "halo_load")
     air = air or _air()
     src = view.source.handle if src is None else src
     full = region_shape(view, halo, boundary)
@@ -350,6 +360,7 @@ def halo_load(view: DistributedView, dst: Any, coords: Sequence[Any], halo: int,
 def store_owned(view: DistributedView, tile: Any, coords: Sequence[Any], halo: int = 0, dst: Any = None,
                 boundary: str = "zero", air: Any = None) -> None:
     """Write the owned part of ``tile`` (not its halo) back to this PE's region of ``dst``."""
+    _require_placement(view, "store_owned")
     air = air or _air()
     dst = view.source.handle if dst is None else dst
     full = region_shape(view, halo, boundary)
@@ -431,6 +442,8 @@ def copy_kernel(view: DistributedView, dtype: Any = None, cores: Optional[Sequen
     A``, which checks every DMA window of the layout end to end. ``cores`` is
     the herd's physical shape (default: one core per grid point).
     """
+    if halo and _placement(view) is None:
+        _require_placement(view, "copy_kernel with a halo")
     air = air or _air()
     if dtype is None:
         from air.api.types import f32 as dtype  # type: ignore[import-not-found]

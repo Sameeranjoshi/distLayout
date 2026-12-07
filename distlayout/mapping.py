@@ -207,8 +207,14 @@ class OwnerMap(IndexMap):
     exprs_: Tuple[Tuple[int, "Expr"], ...]
     replicate: Tuple[int, ...]
 
-    def __init__(self, grid: Grid, exprs: TMapping[int, Any], replicate: Sequence[int] = ()) -> None:
+    def __init__(self, grid: Grid, exprs: Optional[TMapping[int, Any]] = None, replicate: Sequence[int] = (),
+                 *, exprs_: Optional[Sequence[Tuple[int, Any]]] = None) -> None:
         from .expr import parse
+        # ``exprs_`` is the stored field's name; dataclasses.replace passes it by keyword.
+        if (exprs is None) == (exprs_ is None):
+            raise TypeError("OwnerMap takes exactly one of exprs= or exprs_=")
+        if exprs is None:
+            exprs = dict(exprs_)
         parsed = {int(g): parse(e) for g, e in dict(exprs).items()}
         replicate = tuple(sorted(set(replicate)))
         for g in list(parsed) + list(replicate):

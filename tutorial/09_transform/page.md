@@ -131,7 +131,7 @@ The output shows four `ValueError`s, all raised by `bind`:
 - **Rebind after a change.** A view belongs to one layout. `replace` gives a new layout; only a new `bind` gives its view.
 - **Same count is not the same meaning.** After a recut, piece `(1, 0)` names a different region. Anything keyed by piece id (overrides, chapter 7) now applies there.
 - **`compose(P, M)` is not `compose(M, P)`.** The first argument acts first. Check which one you mean.
-- **Not every object supports `replace`.** `Decomposition`, `UnevenBlock` and `OwnerMap` are built again instead; a composed map uses `Composed.replace`.
+- **`replace` names stored fields.** On a `Decomposition` write `replace(d, rules=(...))`; on an `OwnerMap`, `exprs_=`; on an `UnevenBlock` built from sizes, `sizes_=`. A composed map uses `Composed.replace`.
 
 ## Next
 
