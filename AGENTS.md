@@ -13,6 +13,7 @@ Entry point for any coding agent. Keep it short.
 | `distlayout/` | the library; `distlayout/backends/` is AIR emission |
 | `tests/` | library tests |
 | `examples/` | examples and the explorer generator |
+| `tutorial/` | step-by-step tutorial: one runnable `run.py` and `page.md` per chapter, MkDocs site (`tutorial/build.py`) |
 | `docs/unified_layout/` | experimental code, reports and tests (not library code) |
 | `docs/unified_layout/development/` | development workspace: design record, decisions, roadmap, status, milestone TODOs |
 | `docs/DEVELOPMENT.md` | environment, test and regeneration commands, pitfalls |

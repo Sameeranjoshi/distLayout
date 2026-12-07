@@ -1,0 +1,9 @@
+/* Tutorial additions to the Material theme. */
+.md-typeset .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 1rem; align-items: start; }
+.md-typeset .grid-2 img, .md-typeset .figure-svg img { max-width: 100%; height: auto; background: #fff; border-radius: 6px; }
+.md-typeset iframe.figure { width: 100%; height: 760px; border: 1px solid var(--md-default-fg-color--lightest); border-radius: 8px; background: #fff; }
+.md-typeset .chapter-table td:first-child { white-space: nowrap; font-weight: 600; }
+.md-typeset .needs { font-size: .8rem; color: var(--md-default-fg-color--light); }
+
+/* wider content column: the embedded visualize pages need the room */
+.md-grid { max-width: 1560px; }

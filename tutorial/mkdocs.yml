@@ -1,0 +1,87 @@
+# Built by tutorial/build.py, which stages the pages into _build/docs first.
+# Preview: python3 tutorial/build.py --serve
+site_name: distlayout tutorial
+site_description: One heat-diffusion step on a 12x8 plate, from coordinates to placement, built up chapter by chapter.
+docs_dir: _build/docs
+site_dir: _build/site
+use_directory_urls: false          # the built site opens from file:// as well
+
+theme:
+  name: material
+  icon:
+    logo: material/grid
+  palette:
+    - media: "(prefers-color-scheme: light)"
+      scheme: default
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-night
+        name: Dark mode
+    - media: "(prefers-color-scheme: dark)"
+      scheme: slate
+      primary: indigo
+      accent: blue
+      toggle:
+        icon: material/weather-sunny
+        name: Light mode
+  features:
+    - navigation.sections
+    - navigation.footer
+    - navigation.top
+    - toc.follow
+    - search.highlight
+    - content.code.copy
+    - content.code.annotate
+    - content.tabs.link
+
+plugins:
+  - search
+  - offline
+
+extra_css:
+  - assets/extra.css
+
+markdown_extensions:
+  - admonition
+  - attr_list
+  - md_in_html
+  - tables
+  - def_list
+  - toc:
+      permalink: true
+  - pymdownx.details
+  - pymdownx.highlight:
+      anchor_linenums: true
+  - pymdownx.inlinehilite
+  - pymdownx.snippets:
+      base_path: ["_build/docs"]
+      check_paths: true
+      dedent_subsections: true
+  - pymdownx.superfences:
+      custom_fences:
+        - name: mermaid
+          class: mermaid
+          format: !!python/name:pymdownx.superfences.fence_code_format
+  - pymdownx.tabbed:
+      alternate_style: true
+
+nav:
+  - Start: index.md
+  - "Part I · Describing a layout":
+      - "1 · The plate": 01_plate/index.md
+      - "2 · Cutting it": 02_cuts/index.md
+      - "3 · Handing out pieces": 03_maps/index.md
+      - "4 · Attaching to data": 04_bind/index.md
+      - "5 · What has to move": 05_plan/index.md
+  - "Part II · Building bigger layouts":
+      - "6 · Chaining decisions": 06_compose/index.md
+      - "7 · Two levels": 07_hierarchy/index.md
+      - "8 · Is the placement legal?": 08_placement/index.md
+      - "9 · Changing one decision": 09_transform/index.md
+  - "Part III · The computation":
+      - "10 · Data, compute, output": 10_access/index.md
+      - "11 · The whole picture": 11_final/index.md
+  - "Extensions":
+      - "E1 · Generating AIR": e1_air/index.md
+      - "E2 · An irregular mesh": e2_irregular/index.md

@@ -176,6 +176,7 @@ These are **helpers in `docs/unified_layout/`, not library APIs.** They use only
 | `examples/demo.py` | The five design cases, printed (no AIR needed) |
 | `examples/eltwise_add_with_l2_dist.py` | Upstream `eltwise_add_with_l2` with the layout supplying every L2↔L1 window |
 | `examples/gallery.py` | Renders `docs/explorer.html` |
+| `tutorial/` | A step-by-step tutorial on one running example (a stencil on a 12x8 plate): runnable chapter scripts and a MkDocs site, built with `python3 tutorial/build.py` |
 | `tests/` | Unit tests per layer, random-layout combination tests, and real-AIR tests (skipped without AIR) |
 | `docs/unified_layout/` | Unified-layout **experiments** (not library code); start at its [`README.md`](docs/unified_layout/README.md) |
 | `docs/unified_layout/development/` | Unified-layout development workspace: decisions, roadmap, status, milestone tasks |

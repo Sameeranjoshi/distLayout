@@ -1,0 +1,25 @@
+MLIR-AIR commit 821dcbd7
+   copy_kernel(data, halo=1).build(target='npu2'): 180 lines of MLIR
+   #map = affine_map<()[s0, s1] -> (s0 * 2 + s1)>
+   #map1 = affine_map<()[s0] -> (s0)>
+   #map2 = affine_map<()[s0, s1] -> (s0 * 6 + s1 * 3 - 1)>
+   #map3 = affine_map<()[s0, s1] -> (s0 * 6 + s1 * 3)>
+   air.herd @dist_copy_herd  tile (%arg10, %arg11) in (%arg12=%c2, %arg13=%c2_2)
+   scf.for %arg16 = %c0 to %c2_3 step %c1_4 {
+   L1 tile per core (memory space 2): memref<5x6xf32, 2 : i32>
+   L2 -> L1 loads, one per size class (6):  dst[offsets] [sizes] [strides], src[...]
+     %alloc_5[1, 1] [4, 5] [6, 1], %arg14[0, 0] [4, 5] [8, 1]
+     %alloc_5[1, 0] [4, 5] [6, 1], %arg14[0, 3] [4, 5] [8, 1]
+     %alloc_5[0, 1] [5, 5] [6, 1], %arg14[%8, 0] [5, 5] [8, 1]
+     %alloc_5[0, 0] [5, 5] [6, 1], %arg14[%8, 3] [5, 5] [8, 1]
+     %alloc_5[0, 1] [4, 5] [6, 1], %arg14[8, 0] [4, 5] [8, 1]
+     %alloc_5[0, 0] [4, 5] [6, 1], %arg14[8, 3] [4, 5] [8, 1]
+   L1 -> L2 stores of the owned 3x4 block (6), e.g.
+     %arg15[0, 0] [3, 4] [8, 1], %alloc_5[1, 1] [3, 4] [6, 1]
+   zero fills of edge tiles (memref.store of 0.0): 6
+   with cores=(4, 2):
+   air.herd @dist_copy_herd  tile (%arg10, %arg11) in (%arg12=%c4, %arg13=%c2)
+   copy_kernel(compute) for the shifted owner map: the inverted map reaches the DMA offset
+   #map = affine_map<()[s0, s1] -> (((s0 * 2 + s1 - 1) mod 4) * 3)>
+   copy_kernel(3-D grid (4, 2, 2)): NotImplementedError: air.api supports 1-D and 2-D herd grids; got 3-D
+   copy_kernel(data, halo=1, boundary='pad'): NotImplementedError: pad_before/pad_after are not supported by air.api yet; the underlying air.dma_memcpy_nd accepts them, but the DSL does not validate them

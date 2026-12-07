@@ -30,6 +30,7 @@ Run from the repository root. A plain `pytest` runs only `tests/` (`testpaths` i
 | Library | `python3 -m pytest -q` |
 | Hierarchical layouts only | `python3 -m pytest -q tests/test_tree.py` |
 | Experiments | `python3 -m pytest -q docs/unified_layout` |
+| Tutorial (every chapter runs; the site build only with MkDocs installed) | `python3 -m pytest -q tutorial` |
 | Explorer generation (no browser or AIR) | `python3 -m pytest -q tests/test_explorer_page.py` |
 | AIR-dependent only | `<air env> -m pytest -q tests/test_air_real.py docs/unified_layout/test_phase1.py` |
 | Browser only | `<browser env> python3 -m pytest -q -rs tests/test_viz.py::test_page_agrees_with_python tests/test_combinations.py::test_explorer_port_on_random_layouts docs/unified_layout/test_explorer.py` |
@@ -61,6 +62,17 @@ $HOME/work/venv_work/bin/python3 -m pytest -q tests docs/unified_layout
 Verified against that checkout at `821dcbd7`, which had uncommitted changes.
 
 Elsewhere, **not verified here**: install a wheel from `https://github.com/Xilinx/mlir-air/releases/download/latest-air-wheels/` with `--no-deps`, then `numpy ml_dtypes filelock==3.13.1`. The release keeps about a month of nightlies; the first one verified was `94f274f`.
+
+## Tutorial
+
+```bash
+pip install -e ".[tutorial]"                               # MkDocs + Material, only for the site
+python3 tutorial/01_plate/run.py [figure dir]              # one chapter: prints and checks itself
+python3 tutorial/build.py                                  # run all chapters, build tutorial/_build/site (git-ignored)
+python3 tutorial/build.py --serve                          # live preview
+```
+
+`build.py` stages each chapter's `page.md`, `run.py`, captured output and figures into `tutorial/_build/docs`, then runs `mkdocs build --strict`. Pages include code and output from those files, never copies. Material for MkDocs 9 announces end of life on 2027-05-05; its successor, Zensical, reads the same `mkdocs.yml`.
 
 ## Examples
 
