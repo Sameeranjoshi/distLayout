@@ -61,3 +61,18 @@ def test_site_builds_strictly():
     result = subprocess.run([sys.executable, str(HERE / "build.py")], capture_output=True, text=True)
     assert result.returncode == 0, result.stdout + result.stderr
     assert (HERE / "_build" / "site" / "index.html").exists()
+
+
+def test_every_chapter_has_an_api_section():
+    """Each chapter names library objects that exist, and the section lists their members."""
+    import sys
+    sys.path.insert(0, str(Path(__file__).resolve().parent))
+    from api import CHAPTER_API, api_section, lines_for
+
+    chapter_names = [p.name for p in Path(__file__).resolve().parent.iterdir()
+                     if p.is_dir() and (p / "run.py").exists()]
+    for name in chapter_names:
+        assert name in CHAPTER_API, f"{name} has no API section"
+        assert "API at a glance" in api_section(name)
+        for obj in CHAPTER_API[name]:
+            assert lines_for(obj), f"{name}: {obj} lists nothing"

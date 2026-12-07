@@ -1,0 +1,155 @@
+"""The "API at a glance" section at the bottom of every chapter page.
+
+For each chapter, ``CHAPTER_API`` names the library objects the chapter
+introduces. ``api_section`` lists every public member of each one, a line per
+member (signature and the first line of its docstring), read from the library
+itself, so the list is always the library's real public surface.
+"""
+
+from __future__ import annotations
+
+import importlib
+import inspect
+from typing import List
+
+CHAPTER_API = {
+    "01_plate": ["Domain", "Box", "IndexSet"],
+    "02_cuts": ["Block", "UnevenBlock", "Decomposition"],
+    "03_maps": ["Grid", "Map", "Replicate", "OwnerMap", "TableMap", "cyclic", "skew"],
+    "04_bind": ["Layout", "DataSource", "DistributedView", "bind"],
+    "05_plan": ["MaterializationPlan", "Transfer"],
+    "06_compose": ["compose", "Composed"],
+    "07_hierarchy": ["bind_tree", "TreeView", "Fit"],
+    "08_placement": ["placement_problems", "check_placement", "PlacementProblem"],
+    "09_transform": ["refine", "nest"],
+    "10_access": ["shared_workers", "access_plans", "output_plans"],
+    "11_final": ["viz.visualize"],
+    "e1_air": ["backends.schedule.solve", "backends.air"],
+    "e2_irregular": ["owner_array", "CSRPattern", "GhostSchedule", "inspect", "exchange", "spmv",
+                     "scatter", "gather"],
+}
+
+
+def resolve(name: str):
+    """The object called ``name`` inside the ``distlayout`` package."""
+    parts = name.split(".")
+    if len(parts) == 1:
+        return getattr(importlib.import_module("distlayout"), name)
+    module = importlib.import_module("distlayout." + ".".join(parts[:-1]))
+    try:
+        return getattr(module, parts[-1])
+    except AttributeError:
+        return importlib.import_module("distlayout." + name)
+
+
+def summary(obj) -> str:
+    doc = inspect.getdoc(obj) or ""
+    for line in doc.splitlines():
+        if line.strip():
+            text = line.strip().replace("``", "").replace(":meth:", "").replace("`", "")
+            if len(text) > 90:
+                text = text[:87].rstrip() + "..."
+            return text
+    return ""
+
+
+def signature(obj) -> str:
+    try:
+        text = str(inspect.signature(obj))
+    except (TypeError, ValueError):
+        return "(...)"
+    text = text.replace("self, ", "").replace("(self)", "()")
+    text = text.replace('"', "").replace("'", "")
+    return text.split(" -> ")[0]            # the call shape; return types are in the docstrings
+
+
+def lines_for(name: str) -> List[str]:
+    """One ``name(args)  # summary`` entry per public member of ``name``."""
+    obj = resolve(name)
+    short = name.split(".")[-1]
+    entries = []
+    if inspect.isclass(obj):
+        entries.append((f"{short}{signature(obj)}", summary(obj)))
+        for member in sorted(n for n in dir(obj) if not n.startswith("_")):
+            static = inspect.getattr_static(obj, member)
+            if isinstance(static, (property, )):
+                entries.append((f"{short}.{member}", summary(static.fget)))
+            elif isinstance(static, (staticmethod, classmethod)):
+                func = static.__func__
+                entries.append((f"{short}.{member}{signature(func)}", summary(func)))
+            elif inspect.isfunction(static):
+                entries.append((f"{short}.{member}{signature(static)}", summary(static)))
+            else:
+                entries.append((f"{short}.{member}", ""))
+    elif inspect.ismodule(obj):
+        for member in sorted(n for n in dir(obj) if not n.startswith("_")):
+            value = getattr(obj, member)
+            if inspect.isfunction(value) and value.__module__ == obj.__name__:
+                entries.append((f"{short}.{member}{signature(value)}", summary(value)))
+    else:
+        entries.append((f"{short}{signature(obj)}", summary(obj)))
+    width = max(len(text) for text, _ in entries) if entries else 0
+    width = min(width, 64)
+    lines = []
+    for text, doc in entries:
+        if doc.startswith(short + "("):
+            doc = ""                            # the automatic docstring of a dataclass
+        if doc and len(text) > width:
+            lines.append(f"# {doc}")           # too long to share a line: summary above
+            lines.append(text)
+        elif doc:
+            lines.append(f"{text.ljust(width)}  # {doc}")
+        else:
+            lines.append(text)
+    return lines
+
+
+ROLE_TITLES = {
+    "call": "You call these",
+    "receive": "You receive these, then query them",
+    "plumbing": "Building blocks (most users never name these)",
+}
+
+
+def role_of(name: str) -> str:
+    """``call``, ``receive`` or ``plumbing``, from the library's own ``API_GROUPS``."""
+    import distlayout
+    for role, names in distlayout.API_GROUPS.items():
+        if name in names:
+            return role
+    return "call"                       # modules and helpers outside the top-level API
+
+
+def api_section(chapter: str) -> str:
+    """Markdown for the chapter's "API at a glance" section ('' if it has none)."""
+    import distlayout
+    names = CHAPTER_API.get(chapter, [])
+    if not names:
+        return ""
+    out = ["", "## API at a glance", "",
+           "What this chapter introduced, grouped by how you use it. The list is read from the "
+           "library when the site was built: one line per member, its call shape, then what it does.", ""]
+    for role in ("call", "receive", "plumbing"):
+        chosen = [n for n in names if role_of(n.split(".")[-1]) == role]
+        if not chosen:
+            continue
+        out.append(f"### {ROLE_TITLES[role]}")
+        out.append("")
+        for name in chosen:
+            short = name.split(".")[-1]
+            lines = lines_for(name)
+            if role == "receive":
+                lines = lines[1:]                           # drop the constructor: you never call it
+                note = distlayout.API_RETURNED_BY[short]
+                title = f"{short}  ·  you get one from {note}"
+            else:
+                title = short
+            marker = "???" if role == "plumbing" else "???+"
+            out.append(f'{marker} abstract "{title}"')
+            out.append("")
+            out.append("    ```text")
+            for line in lines:
+                out.append("    " + line)
+            out.append("    ```")
+            out.append("")
+    return "\n".join(out)

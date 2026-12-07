@@ -24,9 +24,13 @@ import sys
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
+sys.path.insert(0, str(HERE.parent))        # the repository, for distlayout (used by api.py)
+sys.path.insert(0, str(HERE))
 REPO = HERE.parent
 BUILD = HERE / "_build"
 STAGE = BUILD / "docs"
+from api import api_section  # noqa: E402
+
 CHAPTER = re.compile(r"^(\d\d|e\d)_[a-z_]+$")
 
 
@@ -69,7 +73,8 @@ def stage_all(verbose: bool = True) -> None:
         output = run_chapter(chapter, stage)
         (stage / "output.txt").write_text(output, encoding="utf-8")
         shutil.copy(chapter / "run.py", stage / "run.py")
-        shutil.copy(chapter / "page.md", stage / "index.md")
+        page = (chapter / "page.md").read_text(encoding="utf-8")
+        (stage / "index.md").write_text(page.rstrip() + "\n" + api_section(chapter.name), encoding="utf-8")
         for extra in sorted(chapter.iterdir()):
             if extra.suffix in (".txt", ".svg", ".png") and extra.name != "output.txt":
                 shutil.copy(extra, stage / extra.name)

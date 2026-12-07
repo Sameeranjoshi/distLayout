@@ -16,6 +16,12 @@ DistributedView + herd coordinates     --air -->  air.alloc / air.ops.load / sto
 
 Everything is importable from `distlayout`, except the `backends` and `viz` modules. The names are grouped by what they do.
 
+Which names does a user need? `distlayout.API_GROUPS` sorts every public name into one of three groups (a test checks that each name is in exactly one):
+
+- **`call`**: you build a description or ask a question with these (`Domain`, `Block`, `Grid`, `Map`, `Layout`, `bind`, `access_plans`, ...).
+- **`receive`**: you never construct these; a function returns them and you call their methods (`DistributedView`, `TreeView`, `MaterializationPlan`, `Transfer`, ...). `distlayout.API_RETURNED_BY` says which call gives you each one.
+- **`plumbing`**: base classes for `isinstance` checks and extension (`Mapping`, `AxisRule`). Most users never name them.
+
 ### 1. Index spaces and cuts: what the pieces are
 
 | Name | Module | Meaning |
