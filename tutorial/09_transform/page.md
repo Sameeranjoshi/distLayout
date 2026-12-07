@@ -11,8 +11,8 @@
 Chapters 2 to 8 each built one decision: a cut, a map, a chain of maps, an inner level, a placement. A layout is not one opaque object. It is a few **independent decisions**, each its own object:
 
 ```text
-Layout( cut = Decomposition(Block(0, 4), Block(1, 2)),     what the pieces are
-        map = Map(Grid((4, 2)), {0: 0, 1: 1}),            who gets which piece
+Layout( cut = Decomposition(Block(axis=0, parts=4), Block(axis=1, parts=2)),     what the pieces are
+        map = Map(grid=Grid(shape=(4, 2)), place={0: 0, 1: 1}),            who gets which piece
         inner = None )                                    how a piece is cut again
 ```
 
@@ -122,7 +122,7 @@ Four layers: the data layout before any change, the new map, the new cut and the
 The output shows four `ValueError`s, all raised by `bind`:
 
 - **A cut with 5 pieces on axis 0 under a map for 4.** `UnevenBlock(0, parts=5)` is a perfectly good cut of extent 12, but the kept map has 4 workers along axis 0. The library does not shrink the cut or grow the grid: "component 0 has 5 parts but grid axis 0 has 4 PEs". (In library messages "PE" still means a grid point, its historical name.)
-- **A map on `Grid((2, 2))` under the 4×2 cut.** The same rule from the other side.
+- **A map on `Grid(shape=(2, 2))` under the 4×2 cut.** The same rule from the other side.
 - **A 2×2 permutation composed before `SHIFT`.** `compose` accepts the two unbound maps; binding evaluates them on the real pieces and finds piece `(2, 0)` sent to `1 - 2 = -1`, outside the permutation's grid.
 - **`bind` on a layout with `inner`.** `bind` would drop the second level silently, so it refuses and names `bind_tree`.
 
@@ -136,10 +136,3 @@ The output shows four `ValueError`s, all raised by `bind`:
 ## Next
 
 [Chapter 10](../10_access/index.md) separates three layouts that so far were one: where the data lives, where each iteration runs, and where the output goes. It then asks what the stencil really needs.
-
-## References
-
-- `README.md`, section "Changing one decision"
-- `distlayout/tree.py` (`Layout`), `distlayout/composition.py` (`compose`, `Composed.replace`), `distlayout/layouts.py` (`refine`)
-- `tests/test_transformations.py`
-- `examples/transformations.py`

@@ -127,8 +127,8 @@ Axis 0 runs down and axis 1 across, as in every picture of the tutorial.
 
 ## What the library refuses
 
-- **A cut that does not fit the shape**: `Block(0, 5)` on 12. This is where chapter 2's refusal surfaces when you bind, prefixed with what was being bound.
-- **A map that does not accept the pieces**: `Block(0, 6)` makes 6×2 pieces, but `Map` puts one piece per worker on a 4-wide axis. The cut and the map were each fine alone; only together, on a shape, do they disagree, which is why the check happens at binding.
+- **A cut that does not fit the shape**: `Block(axis=0, parts=5)` on 12. This is where chapter 2's refusal surfaces when you bind, prefixed with what was being bound.
+- **A map that does not accept the pieces**: `Block(axis=0, parts=6)` makes 6×2 pieces, but `Map` puts one piece per worker on a 4-wide axis. The cut and the map were each fine alone; only together, on a shape, do they disagree, which is why the check happens at binding.
 - **A source with no shape**: `bind(None, layout)` cannot know the plate's extent. Pass a `DataSource` or `global_shape=`.
 - **A window outside the plate**: a partial source must lie inside the global shape.
 - **Asking a worker for a cell it does not hold**: `local_index((5, 2), (0, 0))` is a `KeyError` that says what `(0, 0)` does hold. It never returns a plausible-looking wrong position.
@@ -145,10 +145,3 @@ Axis 0 runs down and axis 1 across, as in every picture of the tutorial.
 ## Next
 
 [Chapter 5](../05_plan/index.md) asks what worker `(1, 0)` must receive from its neighbours to compute the stencil on its block.
-
-## References
-
-- `README.md`, section "3. Binding: attach a layout to existing data"
-- `distlayout/view.py`: `DataSource`, `bind`, `DistributedView`; `distlayout/tree.py`: `Layout`; `distlayout/viz.py`: `visualize`
-- `tests/test_core.py`, `tests/test_layout_binding.py`, `tests/test_visualize.py`
-- `examples/layout_binding.py`, `examples/visualize.py`

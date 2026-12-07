@@ -136,7 +136,7 @@ Two refusals come from distlayout, before any AIR is involved (section 3):
 
 Two come from `air.api` itself (section 4):
 
-- **A 3-D grid.** distlayout binds `Grid((4, 2, 2))` happily, but `air.api` herds are 1-D or 2-D.
+- **A 3-D grid.** distlayout binds `Grid(shape=(4, 2, 2))` happily, but `air.api` herds are 1-D or 2-D.
 - **`boundary="pad"`**, which would let the DMA zero-fill instead of the core: this `air.api` does not accept DMA padding yet.
 
 ## Pitfalls
@@ -149,12 +149,3 @@ Two come from `air.api` itself (section 4):
 ## Next
 
 [E2](../e2_irregular/index.md) drops the rectangles altogether and treats the plate as a graph.
-
-## References
-
-- `README.md`, sections "7. AIR backend and tools", "Uneven layouts and halos to AIR" and "Owner maps to AIR"
-- `distlayout/backends/air.py`: `herd_space`, `offsets`, `region_shape`, `size_classes`, `halo_load`, `store_owned`, `copy_kernel`
-- `distlayout/backends/schedule.py`: `solve`, `Schedule`
-- `tests/test_air_backend.py`, `tests/test_air_regions.py`, `tests/test_air_schedule.py`, `tests/test_air_real.py`
-- `examples/eltwise_add_with_l2_dist.py`
-- `docs/DEVELOPMENT.md` (how to load MLIR-AIR)

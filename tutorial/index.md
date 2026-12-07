@@ -26,7 +26,7 @@ B[i, j] = A[i, j] + A[i-1, j] + A[i+1, j] + A[i, j-1] + A[i, j+1]      (zero out
 computed by **8 logical workers** arranged as a 4×2 grid. The workers are finally placed on an array of physical PEs.
 
 ```text
-   the plate A: 12 rows (i) x 8 columns (j)       8 workers, Grid((4, 2))
+   the plate A: 12 rows (i) x 8 columns (j)       8 workers, Grid(shape=(4, 2))
           j → 0 1 2 3 | 4 5 6 7
    i  0..2    [  00  ] [  01  ]                    00  01
    ↓  3..5    [  10  ] [  11  ]                    10  11

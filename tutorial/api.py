@@ -63,45 +63,83 @@ def signature(obj) -> str:
     return text.split(" -> ")[0]            # the call shape; return types are in the docstrings
 
 
-def lines_for(name: str) -> List[str]:
-    """One ``name(args)  # summary`` entry per public member of ``name``."""
+def entries_for(name: str):
+    """``(member, text, doc)`` for the object ``name``; ``member`` is None for the constructor line."""
+    import dataclasses
     obj = resolve(name)
     short = name.split(".")[-1]
     entries = []
     if inspect.isclass(obj):
-        entries.append((f"{short}{signature(obj)}", summary(obj)))
-        for member in sorted(n for n in dir(obj) if not n.startswith("_")):
-            static = inspect.getattr_static(obj, member)
-            if isinstance(static, (property, )):
-                entries.append((f"{short}.{member}", summary(static.fget)))
+        doc = summary(obj)
+        if doc.startswith(short + "("):
+            doc = ""                            # the automatic docstring of a dataclass
+        entries.append((None, f"{short}{signature(obj)}", doc))
+        members = set(n for n in dir(obj) if not n.startswith("_"))
+        if dataclasses.is_dataclass(obj):
+            for field in dataclasses.fields(obj):
+                members.add(field.name)
+        for member in sorted(members):
+            try:
+                static = inspect.getattr_static(obj, member)
+            except AttributeError:
+                static = None                   # a dataclass field without a default
+            if isinstance(static, property):
+                entries.append((member, f"{short}.{member}", summary(static.fget)))
             elif isinstance(static, (staticmethod, classmethod)):
                 func = static.__func__
-                entries.append((f"{short}.{member}{signature(func)}", summary(func)))
+                entries.append((member, f"{short}.{member}{signature(func)}", summary(func)))
             elif inspect.isfunction(static):
-                entries.append((f"{short}.{member}{signature(static)}", summary(static)))
+                entries.append((member, f"{short}.{member}{signature(static)}", summary(static)))
             else:
-                entries.append((f"{short}.{member}", ""))
+                entries.append((member, f"{short}.{member}", ""))
     elif inspect.ismodule(obj):
         for member in sorted(n for n in dir(obj) if not n.startswith("_")):
             value = getattr(obj, member)
             if inspect.isfunction(value) and value.__module__ == obj.__name__:
-                entries.append((f"{short}.{member}{signature(value)}", summary(value)))
+                entries.append((member, f"{short}.{member}{signature(value)}", summary(value)))
     else:
-        entries.append((f"{short}{signature(obj)}", summary(obj)))
-    width = max(len(text) for text, _ in entries) if entries else 0
+        entries.append((None, f"{short}{signature(obj)}", summary(obj)))
+    return entries
+
+
+def format_lines(entries) -> List[str]:
+    """Aligned ``text  # doc`` lines; a summary too wide for its line goes on the line above."""
+    width = max(len(text) for _, text, _ in entries) if entries else 0
     width = min(width, 64)
     lines = []
-    for text, doc in entries:
-        if doc.startswith(short + "("):
-            doc = ""                            # the automatic docstring of a dataclass
+    for _, text, doc in entries:
         if doc and len(text) > width:
-            lines.append(f"# {doc}")           # too long to share a line: summary above
+            lines.append(f"# {doc}")
             lines.append(text)
         elif doc:
             lines.append(f"{text.ljust(width)}  # {doc}")
         else:
             lines.append(text)
     return lines
+
+
+def lines_for(name: str) -> List[str]:
+    """Every public member of ``name``, one line each (the full list)."""
+    return format_lines(entries_for(name))
+
+
+def split_members(name: str, with_constructor: bool):
+    """``(main, helpers)`` line lists: the members ``API_MEMBERS`` names, in its order, and the rest."""
+    import distlayout
+    entries = entries_for(name)
+    wanted = distlayout.API_MEMBERS.get(name.split(".")[-1])
+    constructor = [e for e in entries if e[0] is None]
+    members = [e for e in entries if e[0] is not None]
+    if wanted is None:
+        return format_lines((constructor if with_constructor else []) + members), []
+    by_name = {}
+    for entry in members:
+        by_name[entry[0]] = entry
+    main = []
+    for member in wanted:
+        main.append(by_name[member])
+    helpers = [e for e in members if e[0] not in wanted]
+    return format_lines((constructor if with_constructor else []) + main), format_lines(helpers)
 
 
 ROLE_TITLES = {
@@ -137,19 +175,25 @@ def api_section(chapter: str) -> str:
         out.append("")
         for name in chosen:
             short = name.split(".")[-1]
-            lines = lines_for(name)
+            main, helpers = split_members(name, with_constructor=(role != "receive"))
             if role == "receive":
-                lines = lines[1:]                           # drop the constructor: you never call it
-                note = distlayout.API_RETURNED_BY[short]
-                title = f"{short}  ·  you get one from {note}"
+                title = f"{short}  ·  you get one from {distlayout.API_RETURNED_BY[short]}"
             else:
                 title = short
             marker = "???" if role == "plumbing" else "???+"
             out.append(f'{marker} abstract "{title}"')
             out.append("")
             out.append("    ```text")
-            for line in lines:
+            for line in main:
                 out.append("    " + line)
             out.append("    ```")
             out.append("")
+            if helpers:
+                out.append(f'??? note "{short}: other public members (helpers library code calls)"')
+                out.append("")
+                out.append("    ```text")
+                for line in helpers:
+                    out.append("    " + line)
+                out.append("    ```")
+                out.append("")
     return "\n".join(out)

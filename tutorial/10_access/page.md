@@ -24,7 +24,7 @@ flowchart LR
     C -- "output_plans:<br/>owned region, planned on compute" --> O["output view<br/>B"]
 ```
 
-`shared_workers(data, compute, output)` first checks that all three name the same worker domain, here `Domain((4, 2))`. That is **compatibility, not locality**: a remote read is a requirement to fulfil, never an error.
+`shared_workers(data, compute, output)` first checks that all three name the same worker domain, here `Domain(shape=(4, 2))`. That is **compatibility, not locality**: a remote read is a requirement to fulfil, never an error.
 
 ### What the stencil reads
 
@@ -48,7 +48,7 @@ The offsets `(-1, 0)` and `(0, -1)` at `i = 0` or `j = 0` fall outside the plate
 
 ### Moving the computation
 
-Now let iteration `(i, j)` run on the **next** worker along axis 0, `OwnerMap(Grid((4, 2)), {0: "(t0 + 1) mod 4", 1: "t1"})` on the same cut. Only the compute view changes; data and output are untouched.
+Now let iteration `(i, j)` run on the **next** worker along axis 0, `OwnerMap(grid=Grid(shape=(4, 2)), exprs={0: "(t0 + 1) mod 4", 1: "t1"})` on the same cut. Only the compute view changes; data and output are untouched.
 
 | Compute layout | Local references | Remote references |
 |---|---|---|
@@ -62,7 +62,7 @@ Worker `10` now runs `[0:3, 0:4)`, which it does not hold: 4 local and 49 remote
 `output_plans(output, compute)` asks the **compute** view for each region an output worker owns, so a transfer's `src_pe` is the worker that computed those values. With `B` owned like the data and owner computes, 0 values have to move. Two other choices:
 
 - `B` owned like the data, compute shifted: all 96 values are written remotely.
-- `B` in **column strips**, `Decomposition(Block(0, 1), Block(1, 8))` with column `j` on worker `(j floordiv 2, j mod 2)`: worker `10` owns column `[0:12, 2:3)`, computed by `00`, itself, `20` and `30`. That gives 84 remote writes, with either compute layout.
+- `B` in **column strips**, `Decomposition(Block(axis=0, parts=1), Block(axis=1, parts=8))` with column `j` on worker `(j floordiv 2, j mod 2)`: worker `10` owns column `[0:12, 2:3)`, computed by `00`, itself, `20` and `30`. That gives 84 remote writes, with either compute layout.
 
 ## The code
 
@@ -92,7 +92,7 @@ Worker `10` now runs `[0:3, 0:4)`, which it does not hold: 4 local and 49 remote
 | `reads[w][k][m]` | The plan for worker `w`, its `k`-th compute box, offset `STENCIL[m]`; `None` if the shifted box lies outside the plate. |
 | `t.local` / `t.src_pe` | As in chapter 5: a part the worker holds, or the primary holder it comes from. |
 | `output_plans(strips, compute)[(1, 0)][0]` | How worker `10` gets its first owned region of `B`, planned on the compute view. |
-| `Block(0, 1), Block(1, 8)` | One piece along axis 0 and eight along axis 1: a whole column (all 12 rows) per piece. |
+| `Block(axis=0, parts=1), Block(axis=1, parts=8)` | One piece along axis 0 and eight along axis 1: a whole column (all 12 rows) per piece. |
 
 ## Run it
 
@@ -127,7 +127,7 @@ The data, compute and output views of the owner-computes baseline, with `B` in c
 ```
 
 - **`boundary="wrap"`** raises `NotImplementedError`. A periodic boundary would need each shifted box split into its wrapped parts; the library says so instead of clipping quietly.
-- **A compute layout on `Grid((2, 2))`** raises `ValueError` from `shared_workers`: the worker domains differ. The library does not redistribute between four and eight workers; you would have to say how.
+- **A compute layout on `Grid(shape=(2, 2))`** raises `ValueError` from `shared_workers`: the worker domains differ. The library does not redistribute between four and eight workers; you would have to say how.
 - **Replicated computation** (every band of three rows of iterations held by two workers) raises `NotImplementedError`: each iteration would run twice, and which result counts is an open decision. Replicated *data* is fine (a replica reads its own copy); a replicated *output* is refused the same way by `output_plans`.
 
 ## Pitfalls
@@ -141,10 +141,3 @@ The data, compute and output views of the owner-computes baseline, with `B` in c
 ## Next
 
 [Chapter 11](../11_final/index.md) puts everything together: data, compute, output and the placement on PEs, in one picture with its relations and problems.
-
-## References
-
-- `README.md`, section "What a computation needs: data, compute and output views together"
-- `distlayout/access.py`: `shared_workers`, `access_plans`, `output_plans`
-- `tests/test_access.py`
-- `examples/access.py` (the same stencil on 8×4), `examples/visualize.py` (`roles()`)

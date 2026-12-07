@@ -73,3 +73,39 @@ API_RETURNED_BY = {
     "BoundMap": "index_map.on(...)",
     "Composed": "compose(...)",
 }
+
+# For each class in the ``call`` and ``receive`` groups: the members a user needs, in reading order.
+# Everything else public on the class is a helper that other library code calls. Listed members
+# are checked to exist (tests/test_api_groups.py).
+API_MEMBERS = {
+    "Domain": ("rank", "size", "name", "contains", "linearize", "delinearize", "coords", "box"),
+    "Box": ("from_bounds", "full", "volume", "stop", "rank", "contains", "contains_box", "intersect",
+            "shift", "indices", "empty"),
+    "IndexSet": ("from_ids", "from_boxes", "ids", "runs", "union", "intersect", "difference", "boxes"),
+    "Block": ("bounds", "part_of", "sizes"),
+    "UnevenBlock": ("parts", "policy", "bounds", "part_of", "sizes"),
+    "Decomposition": ("region", "partitions", "partition_of", "partition_domain", "local_index",
+                      "global_index"),
+    "Grid": ("rank", "size", "names", "coords", "linearize", "delinearize"),
+    "OwnerMap": ("on", "primary", "pes_of"),
+    "TableMap": ("on", "primary", "pes_of", "linear"),
+    "Layout": ("cut", "map", "level", "inner", "overrides", "pieces"),
+    "DataSource": ("handle", "global_shape", "origin", "extent", "window", "is_global"),
+    "CSRPattern": ("rowptr", "colidx", "ncols", "nrows", "nnz", "row", "needed", "permute", "cut_edges",
+                   "from_rows"),
+    "DistributedView": ("shape", "grid", "primary_owner", "holders", "owned_region", "owned_regions",
+                        "held_region", "held_regions", "local_index", "global_index", "local_shape",
+                        "max_local_shape", "is_local", "is_primary", "partition_of", "partitions",
+                        "source_region", "plan", "table", "validate", "to_attr"),
+    "TreeView": ("primary_owner", "holders", "held_regions", "local_index", "global_index",
+                 "local_shape", "paths", "classes", "subtree", "flatten", "fit", "validate"),
+    "MaterializationPlan": ("pe", "request", "transfers", "local", "remote", "is_local"),
+    "Transfer": ("region", "dst_offset", "src_pe", "local"),
+    "Fit": ("level", "needed", "available", "where", "fits", "split"),
+    "PlacementProblem": ("rule", "path", "level", "detail"),
+    "GhostSchedule": ("summary", "messages", "volume", "values", "items"),
+    "IndexMap": ("on", "primary", "pes_of"),
+    "BoundMap": ("inverse", "preimage", "is_bijective", "primary", "pes_of", "grid", "flat"),
+    "Composed": ("source", "destination", "inverse", "preimage", "is_bijective", "replace", "primary",
+                 "pes_of", "grid", "flat"),
+}

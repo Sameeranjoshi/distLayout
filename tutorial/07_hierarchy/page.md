@@ -13,8 +13,8 @@ Chapters 2 to 6 cut the plate once and handed the pieces to one level of workers
 distlayout answers with the same two objects as before, one per level. A `Layout` is a cut and a map; its `inner` field is the layout to use **inside every piece**, written in that piece's own coordinates.
 
 ```text
-             L2: Block(0, 2), Block(1, 2) on Grid((2, 2))          L1 inside each 6x4 piece:
-             axis 1 →                                              Block(0, 3), Block(1, 2) on Grid((3, 2))
+             L2: Block(axis=0, parts=2), Block(axis=1, parts=2) on Grid(shape=(2, 2))          L1 inside each 6x4 piece:
+             axis 1 →                                              Block(axis=0, parts=3), Block(axis=1, parts=2) on Grid(shape=(3, 2))
    axis 0  ┌───────────┬───────────┐                               ┌─────┬─────┐
      ↓     │ L2 worker │ L2 worker │  rows 0-5                     │ 00  │ 01  │  rows 0-1
            │    00     │    01     │                               ├─────┼─────┤
@@ -133,10 +133,3 @@ With the override, the lower-left L2 piece is cut into six one-row strips, and o
 ## Next
 
 [Chapter 8](../08_placement/index.md) reads a layout as a placement on physical PEs and asks whether it is legal.
-
-## References
-
-- `README.md`, section "5. Hierarchies: a layout inside each piece", "Layouts inside layouts" and "Hierarchy and coordinates"
-- `distlayout/tree.py`: `Layout`, `bind_tree`, `TreeView`, `Fit`
-- `tests/test_tree.py`, `tests/test_hierarchy.py`
-- `examples/hierarchy.py`

@@ -84,24 +84,37 @@ def main(argv):
     out = argv[0] if argv else None
 
     # --8<-- [start:views]
-    A, B, ITERATIONS = DataSource(None, (12, 8)), DataSource(None, (12, 8)), DataSource(None, (12, 8))
-    WORKERS = Grid((4, 2))
-    BLOCKS = Decomposition(Block(0, 4), Block(1, 2))
-    DATA = Layout(BLOCKS, Map(WORKERS, {0: 0, 1: 1}))
+    PLATE = (12, 8)                   # 12 rows, 8 columns
+    A = DataSource(handle=None, global_shape=PLATE)             # the plate we read
+    B = DataSource(handle=None, global_shape=PLATE)             # the plate we write
+    ITERATIONS = DataSource(handle=None, global_shape=PLATE)    # one iteration per output element
+    WORKERS = Grid(shape=(4, 2))                                # eight logical workers
+    BLOCKS = Decomposition(
+        Block(axis=0, parts=4),       # 4 pieces along the rows
+        Block(axis=1, parts=2),       # 2 pieces along the columns
+    )
+    DATA = Layout(
+        cut=BLOCKS,
+        map=Map(grid=WORKERS, place={0: 0, 1: 1}),     # axis 0 of the cut on grid axis 0, axis 1 on 1
+    )
     STENCIL = [(0, 0), (-1, 0), (1, 0), (0, -1), (0, 1)]       # B[i, j] reads A[i + di, j + dj]
 
-    data = bind(A, DATA)              # who holds A[i, j]
-    compute = bind(ITERATIONS, DATA)  # who runs iteration (i, j): owner computes, for now
-    output = bind(B, DATA)            # who owns B[i, j]
+    data = bind(source=A, decomposition=DATA)              # who holds A[i, j]
+    compute = bind(source=ITERATIONS, decomposition=DATA)  # who runs iteration (i, j): owner computes, for now
+    output = bind(source=B, decomposition=DATA)            # who owns B[i, j]
     print("== 1. Three views, one worker domain")
     print(f"   shared_workers(data, compute, output) = {shared_workers(data, compute, output)!r}")
     # --8<-- [end:views]
-    assert shared_workers(data, compute, output) == Domain((4, 2))
+    assert shared_workers(data, compute, output) == Domain(shape=(4, 2))
 
     # --8<-- [start:reads]
     print("\n== 2. What worker 10 reads, offset by offset (owner computes)")
-    reads = access_plans(data, compute, STENCIL)
-    box = compute.held_regions((1, 0))[0]
+    reads = access_plans(
+        data=data,
+        compute=compute,
+        offsets=STENCIL,
+    )
+    box = compute.held_regions(pe=(1, 0))[0]
     print(f"   it runs the iterations {box}")
     for m in range(len(STENCIL)):
         plan = reads[(1, 0)][0][m]
@@ -112,13 +125,16 @@ def main(argv):
     local, remote, sources = worker_reads(reads, (1, 0))
     print(f"   {local} local and {remote} remote references; remote sources: {names(sources)}")
     # --8<-- [end:reads]
-    assert box == Box((3, 0), (3, 4))
+    assert box == Box(offset=(3, 0), size=(3, 4))
     assert (local, remote) == (46, 11)
     assert sources == {(0, 0), (1, 1), (2, 0)}
 
     # --8<-- [start:halo]
     print("\n== 3. The same worker, asking for its halo box instead (chapter 5)")
-    halo = data.plan((1, 0), Box((2, 0), (5, 5)))
+    halo = data.plan(
+        pe=(1, 0),
+        request=Box(offset=(2, 0), size=(5, 5)),     # rows 2..6, columns 0..4
+    )
     halo_sources = set()
     halo_remote = 0
     for t in halo.transfers:
@@ -153,11 +169,21 @@ def main(argv):
 
     # --8<-- [start:shifted]
     print("\n== 4. Run each iteration on the next worker instead")
-    SHIFTED = Layout(BLOCKS, OwnerMap(WORKERS, {0: "(t0 + 1) mod 4", 1: "t1"}))
-    shifted = bind(ITERATIONS, SHIFTED)
-    shifted_reads = access_plans(data, shifted, STENCIL)
+    SHIFTED = Layout(
+        cut=BLOCKS,
+        map=OwnerMap(
+            grid=WORKERS,
+            exprs={0: "(t0 + 1) mod 4", 1: "t1"},    # piece (p0, p1) goes to worker ((p0 + 1) mod 4, p1)
+        ),
+    )
+    shifted = bind(source=ITERATIONS, decomposition=SHIFTED)
+    shifted_reads = access_plans(
+        data=data,
+        compute=shifted,
+        offsets=STENCIL,
+    )
     local, remote, sources = worker_reads(shifted_reads, (1, 0))
-    print(f"   worker 10 now runs {shifted.held_regions((1, 0))[0]}: {local} local, {remote} remote "
+    print(f"   worker 10 now runs {shifted.held_regions(pe=(1, 0))[0]}: {local} local, {remote} remote "
           f"references, from {names(sources)}")
     print("   whole plate      positions  references  local  remote")
     owner_totals = totals(reads, compute, STENCIL)
@@ -173,10 +199,18 @@ def main(argv):
 
     # --8<-- [start:outputs]
     print("\n== 5. Where the results go: output_plans asks the compute view")
-    STRIPS = Layout(Decomposition(Block(0, 1), Block(1, 8)),             # one column (one axis-1 index) per piece
-                    OwnerMap(WORKERS, {0: "t1 floordiv 2", 1: "t1 mod 2"}))
-    strips = bind(B, STRIPS)
-    column = output_plans(strips, compute)[(1, 0)][0]
+    STRIPS = Layout(
+        cut=Decomposition(
+            Block(axis=0, parts=1),       # no cut along the rows
+            Block(axis=1, parts=8),       # one column (one axis-1 index) per piece
+        ),
+        map=OwnerMap(
+            grid=WORKERS,
+            exprs={0: "t1 floordiv 2", 1: "t1 mod 2"},    # column t1 belongs to worker (t1 // 2, t1 % 2)
+        ),
+    )
+    strips = bind(source=B, decomposition=STRIPS)
+    column = output_plans(output=strips, compute=compute)[(1, 0)][0]
     parts = []
     for t in column.transfers:
         parts.append(short(t.src_pe) if not t.local else "itself")
@@ -184,7 +218,9 @@ def main(argv):
     print("   remote writes     B like the data  B in column strips")
     writes = {}
     for name, view in (("owner computes", compute), ("shifted", shifted)):
-        writes[name] = (remote_writes(output_plans(output, view)), remote_writes(output_plans(strips, view)))
+        like_data = output_plans(output=output, compute=view)
+        in_strips = output_plans(output=strips, compute=view)
+        writes[name] = (remote_writes(like_data), remote_writes(in_strips))
         print(f"   {name:<18}{writes[name][0]:>15}{writes[name][1]:>17}")
     # --8<-- [end:outputs]
     assert str(column.request) == "[0:12, 2:3)" and parts == ["00", "itself", "20", "30"]
@@ -192,12 +228,24 @@ def main(argv):
 
     print("\n== 6. What the library refuses")
     # --8<-- [start:refusals]
-    other = bind(ITERATIONS, Layout(Decomposition(Block(0, 2), Block(1, 2)), Map(Grid((2, 2)), {0: 0, 1: 1})))
-    twice = bind(ITERATIONS, Layout(Decomposition(Block(0, 4)), Map(WORKERS, {0: 0}, replicate=[1])))
+    other = bind(
+        source=ITERATIONS,
+        decomposition=Layout(
+            cut=Decomposition(Block(axis=0, parts=2), Block(axis=1, parts=2)),
+            map=Map(grid=Grid(shape=(2, 2)), place={0: 0, 1: 1}),      # a different worker domain
+        ),
+    )
+    twice = bind(
+        source=ITERATIONS,
+        decomposition=Layout(
+            cut=Decomposition(Block(axis=0, parts=4)),
+            map=Map(grid=WORKERS, place={0: 0}, replicate=[1]),        # grid axis 1 holds copies
+        ),
+    )
     attempts = [
-        ('boundary="wrap"', lambda: access_plans(data, compute, STENCIL, boundary="wrap")),
-        ("compute on Grid((2, 2))", lambda: access_plans(data, other, STENCIL)),
-        ("replicated computation", lambda: access_plans(data, twice, STENCIL)),
+        ('boundary="wrap"', lambda: access_plans(data=data, compute=compute, offsets=STENCIL, boundary="wrap")),
+        ("compute on Grid((2, 2))", lambda: access_plans(data=data, compute=other, offsets=STENCIL)),
+        ("replicated computation", lambda: access_plans(data=data, compute=twice, offsets=STENCIL)),
     ]
     for text, attempt in attempts:
         try:
@@ -215,11 +263,16 @@ def main(argv):
             relations = [
                 {"id": "reads", "label": "stencil reads of A", "plans": view_reads, "at": "compute",
                  "source": "data", "offsets": STENCIL},
-                {"id": "writes", "label": "B to its owners", "plans": output_plans(strips, view),
+                {"id": "writes", "label": "B to its owners", "plans": output_plans(output=strips, compute=view),
                  "at": "output", "source": "compute"},
             ]
-            visualize({"data": data, "compute": view, "output": strips}, relations=relations, labels=labels,
-                      title="Data, compute and output of the stencil", filename=f"{out}/{filename}")
+            visualize(
+                views={"data": data, "compute": view, "output": strips},
+                relations=relations,
+                labels=labels,
+                title="Data, compute and output of the stencil",
+                filename=f"{out}/{filename}",
+            )
     print("\nAll checks passed.")
 
 

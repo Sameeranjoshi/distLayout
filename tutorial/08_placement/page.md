@@ -8,18 +8,18 @@
 
 ## The idea
 
-So far the eight workers of `Grid((4, 2))` were logical: names for "whoever computes piece `(1, 0)`". On a spatial accelerator each worker finally runs on some **physical PEs** (tiles). We need a second assignment: which PEs belong to which worker.
+So far the eight workers of `Grid(shape=(4, 2))` were logical: names for "whoever computes piece `(1, 0)`". On a spatial accelerator each worker finally runs on some **physical PEs** (tiles). We need a second assignment: which PEs belong to which worker.
 
 **The library has no separate placement object.** A placement is an ordinary layout read the other way round: its domain is the PE array, its cut makes regions of PEs, and its map hands each region to a logical worker.
 
 ```mermaid
 flowchart LR
-    P["PE array<br/>Domain((8, 4), name='PE')"] --> C["cut<br/>2x2 PE regions"]
+    P["PE array<br/>Domain(shape=(8, 4), name='PE')"] --> C["cut<br/>2x2 PE regions"]
     C --> M["map<br/>regions → workers"]
-    M --> W["Grid((4, 2))<br/>the same 8 workers as the data"]
+    M --> W["Grid(shape=(4, 2))<br/>the same 8 workers as the data"]
 ```
 
-The worked example: 32 PEs, cut by `Block(0, 4), Block(1, 2)` into a 4×2 grid of regions of 2×2 PEs each, mapped one region per worker. Worker `10` gets PEs `[2:4, 0:2)`; PE `(5, 2)` belongs to worker `21`. Because the map's destination is the same `Grid((4, 2))` as the plate's data layout, `shared_workers` accepts the two together. Chapter 10 relies on that.
+The worked example: 32 PEs, cut by `Block(axis=0, parts=4), Block(axis=1, parts=2)` into a 4×2 grid of regions of 2×2 PEs each, mapped one region per worker. Worker `10` gets PEs `[2:4, 0:2)`; PE `(5, 2)` belongs to worker `21`. Because the map's destination is the same `Grid(shape=(4, 2))` as the plate's data layout, `shared_workers` accepts the two together. Chapter 10 relies on that.
 
 ```text
    PE array, axis 0 down, axis 1 across (worker of each PE)
@@ -98,7 +98,7 @@ And a two-level placement:
 
 | Line | Meaning |
 |---|---|
-| `Domain((8, 4), name="PE")` | The PE array as a coordinate space. `bind` accepts any handle with a `.shape`; nothing is stored. |
+| `Domain(shape=(8, 4), name="PE")` | The PE array as a coordinate space. `bind` accepts any handle with a `.shape`; nothing is stored. |
 | `level="PE"` | A label only. It appears in each problem so you know which level it came from. |
 | `Map(WORKERS, {0: 0}, replicate=[1])` | Grid axis 1 holds copies, so workers `(b, 0)` and `(b, 1)` both hold band `b`. |
 | `OwnerMap(WORKERS, {0: "t0 mod 4", 1: "t1"})` | Stripe `(t0, t1)` goes to worker `(t0 mod 4, t1)`: worker `10` gets the left halves of rows 1 and 5. |
@@ -154,10 +154,3 @@ What the library does **not** refuse matters as much: every bad placement here p
 ## Next
 
 [Chapter 9](../09_transform/index.md) changes one decision of a layout (the map, the cut, one step of a composition) and shows what the library accepts and what it refuses.
-
-## References
-
-- `README.md`, section "Reading a layout as a placement: spatial checks"
-- `distlayout/spatial.py`: `placement_problems`, `check_placement`, `PlacementProblem`
-- `tests/test_spatial_legality.py`
-- `examples/spatial_legality.py`

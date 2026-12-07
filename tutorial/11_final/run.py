@@ -67,18 +67,42 @@ def main(argv):
     out = argv[0] if argv else None
 
     # --8<-- [start:views]
-    A = Domain((12, 8), name="A")                     # ch. 1: the plate we read
-    B = Domain((12, 8), name="B")                     #        the plate we write
-    iterations = Domain((12, 8), name="iterations")   #        one iteration per output element
-    PES = Domain((8, 4), name="PE")                   # ch. 8: an abstract 8x4 PE array
-    WORKERS = Grid((4, 2))                            # ch. 3: eight logical workers
-    BLOCKS = Decomposition(Block(0, 4), Block(1, 2))  # ch. 2: 3x4 pieces
+    A = Domain(shape=(12, 8), name="A")                       # ch. 1: the plate we read
+    B = Domain(shape=(12, 8), name="B")                       #        the plate we write
+    iterations = Domain(shape=(12, 8), name="iterations")     #        one iteration per output element
+    PES = Domain(shape=(8, 4), name="PE")                     # ch. 8: an abstract 8x4 PE array
+    WORKERS = Grid(shape=(4, 2))                              # ch. 3: eight logical workers
+    BLOCKS = Decomposition(                                   # ch. 2: 3x4 pieces
+        Block(axis=0, parts=4),
+        Block(axis=1, parts=2),
+    )
 
-    data = bind(A, BLOCKS, Map(WORKERS, {0: 0, 1: 1}))                                       # ch. 4
-    compute = bind(iterations, BLOCKS, OwnerMap(WORKERS, {0: "(t0 + 1) mod 4", 1: "t1"}))    # ch. 10
-    output = bind(B, Decomposition(Block(0, 1), Block(1, 8)),
-                  OwnerMap(WORKERS, {0: "t1 floordiv 2", 1: "t1 mod 2"}))                    # ch. 10
-    place = bind(PES, Decomposition(Block(0, 4), Block(1, 2)), Map(WORKERS, {0: 0, 1: 1}))   # ch. 8
+    data = bind(                                              # ch. 4: blocks on the grid
+        source=A,
+        decomposition=BLOCKS,
+        mapping=Map(grid=WORKERS, place={0: 0, 1: 1}),
+    )
+    compute = bind(                                           # ch. 10: blocks, each on the next worker
+        source=iterations,
+        decomposition=BLOCKS,
+        mapping=OwnerMap(grid=WORKERS, exprs={0: "(t0 + 1) mod 4", 1: "t1"}),
+    )
+    output = bind(                                            # ch. 10: one column per piece
+        source=B,
+        decomposition=Decomposition(
+            Block(axis=0, parts=1),
+            Block(axis=1, parts=8),
+        ),
+        mapping=OwnerMap(grid=WORKERS, exprs={0: "t1 floordiv 2", 1: "t1 mod 2"}),
+    )
+    place = bind(                                             # ch. 8: each worker on a 2x2 group of PEs
+        source=PES,
+        decomposition=Decomposition(
+            Block(axis=0, parts=4),
+            Block(axis=1, parts=2),
+        ),
+        mapping=Map(grid=WORKERS, place={0: 0, 1: 1}),
+    )
     # --8<-- [end:views]
 
     print("== 1. Four decisions, four bound views")
@@ -102,12 +126,19 @@ def main(argv):
     workers = shared_workers(data, compute, output, place)
     print(f"   shared_workers(data, compute, output, place) = {workers!r}")
     # --8<-- [end:shared]
-    assert workers == Domain((4, 2))
+    assert workers == Domain(shape=(4, 2))
 
     # --8<-- [start:plans]
     print("\n== 3. What the stencil needs")
-    reads = access_plans(data, compute, STENCIL)      # per worker, per compute box, per offset: a plan on A
-    writes = output_plans(output, compute)            # per owner of B, per owned region: a plan on compute
+    reads = access_plans(               # per worker, per compute box, per offset: a plan on A
+        data=data,
+        compute=compute,
+        offsets=STENCIL,
+    )
+    writes = output_plans(              # per owner of B, per owned region: a plan on compute
+        output=output,
+        compute=compute,
+    )
     local, remote = read_counts(reads)
     positions = 12 * 8 * len(STENCIL)
     print(f"   {positions} positions, {positions - local - remote} outside the plate (clipped); "
@@ -118,7 +149,10 @@ def main(argv):
 
     # --8<-- [start:placement]
     print("\n== 4. Is the placement legal?")
-    problems = placement_problems(place, require_occupied=True)    # exclusive, rectangular, occupied
+    problems = placement_problems(     # exclusive, rectangular, occupied
+        layout=place,
+        require_occupied=True,
+    )
     print(f"   placement_problems(place, require_occupied=True) = {problems}")
     print(f"   each worker sits on {place.held_region((0, 0)).volume} PEs")
     # --8<-- [end:placement]
@@ -126,24 +160,49 @@ def main(argv):
 
     # --8<-- [start:hierarchy]
     print("\n== 5. The memory hierarchy of the plate (L2 -> L1)")
-    l1 = Layout(Decomposition(Block(0, 3), Block(1, 2)), Map(Grid((3, 2)), {0: 0, 1: 1}), level="L1")
-    l2 = Layout(Decomposition(Block(0, 2), Block(1, 2)), Map(Grid((2, 2)), {0: 0, 1: 1}), level="L2", inner=l1)
-    tree = bind_tree(A, l2)
+    l1 = Layout(
+        cut=Decomposition(Block(axis=0, parts=3), Block(axis=1, parts=2)),
+        map=Map(grid=Grid(shape=(3, 2)), place={0: 0, 1: 1}),
+        level="L1",
+    )
+    l2 = Layout(
+        cut=Decomposition(Block(axis=0, parts=2), Block(axis=1, parts=2)),
+        map=Map(grid=Grid(shape=(2, 2)), place={0: 0, 1: 1}),
+        level="L2",
+        inner=l1,                     # every L2 piece is cut again into L1 pieces
+    )
+    tree = bind_tree(source=A, layout=l2)
     capacity = {"L2": 512 * 1024, "L1": 64 * 1024}    # usable bytes per memory
-    for fit in tree.fit(capacity, element_bytes=4, depth=2):     # f32, double-buffered
+    for fit in tree.fit(capacity=capacity, element_bytes=4, depth=2):     # f32, double-buffered
         print(f"   {fit.level}: fullest memory needs {fit.needed} B of {fit.available} B -> fits: {fit.fits}")
-    print(f"   {len(list(tree.paths()))} leaf paths; path ((1, 0), (2, 1)) holds {tree.held_regions(((1, 0), (2, 1)))[0]}")
+    print(f"   {len(list(tree.paths()))} leaf paths; path ((1, 0), (2, 1)) holds "
+          f"{tree.held_regions(path=((1, 0), (2, 1)))[0]}")
     # --8<-- [end:hierarchy]
-    fits = tree.fit(capacity, element_bytes=4, depth=2)
+    fits = tree.fit(capacity=capacity, element_bytes=4, depth=2)
     assert [(f.level, f.needed, f.fits) for f in fits] == [("L2", 192, True), ("L1", 32, True)]
     assert len(list(tree.paths())) == 24
     assert str(tree.held_regions(((1, 0), (2, 1)))[0]) == "[10:12, 2:4)"
 
     # --8<-- [start:summary]
     print("\n== 6. Summary: each decision changes only what depends on it")
-    owner_computes = bind(iterations, BLOCKS, Map(WORKERS, {0: 0, 1: 1}))
-    owned_like_data = bind(B, BLOCKS, Map(WORKERS, {0: 0, 1: 1}))
-    idle = bind(PES, Decomposition(Block(0, 2), Block(1, 2)), OwnerMap(WORKERS, {0: "t0", 1: "t1"}))
+    owner_computes = bind(
+        source=iterations,
+        decomposition=BLOCKS,
+        mapping=Map(grid=WORKERS, place={0: 0, 1: 1}),
+    )
+    owned_like_data = bind(
+        source=B,
+        decomposition=BLOCKS,
+        mapping=Map(grid=WORKERS, place={0: 0, 1: 1}),
+    )
+    idle = bind(                       # 2x2 pieces on a 4x2 grid: half the workers get no PEs
+        source=PES,
+        decomposition=Decomposition(
+            Block(axis=0, parts=2),
+            Block(axis=1, parts=2),
+        ),
+        mapping=OwnerMap(grid=WORKERS, exprs={0: "t0", 1: "t1"}),
+    )
     rows = [("owner computes (ch. 10)", owner_computes, owned_like_data, place),
             ("shifted compute", compute, owned_like_data, place),
             ("+ column-strip output (final)", compute, output, place),
@@ -152,22 +211,37 @@ def main(argv):
     print(f"   {'layouts':<30}{'local reads':>12}{'remote reads':>13}{'remote writes':>14}{'placement problems':>20}")
     for name, c, o, p in rows:
         shared_workers(data, c, o, p)
-        n_local, n_remote = read_counts(access_plans(data, c, STENCIL))
-        n_writes = remote_writes(output_plans(o, c))
-        n_problems = len(placement_problems(p, require_occupied=True))
+        n_local, n_remote = read_counts(access_plans(data=data, compute=c, offsets=STENCIL))
+        n_writes = remote_writes(output_plans(output=o, compute=c))
+        n_problems = len(placement_problems(layout=p, require_occupied=True))
         table.append((n_local, n_remote, n_writes, n_problems))
         print(f"   {name:<30}{n_local:>12}{n_remote:>13}{n_writes:>14}{n_problems:>20}")
     # --8<-- [end:summary]
     assert table == [(368, 72, 0, 0), (24, 416, 96, 0), (24, 416, 84, 0), (24, 416, 84, 4)]
 
     print("\n== 7. What the library refuses")
-    other = bind(iterations, Decomposition(Block(0, 2), Block(1, 2)), Map(Grid((2, 2)), {0: 0, 1: 1}))
-    replicated = bind(iterations, Decomposition(Block(0, 4)), Map(WORKERS, {0: 0}, replicate=[1]))
-    attempts = [("access_plans(..., boundary='wrap')", lambda: access_plans(data, compute, STENCIL, boundary="wrap")),
-                ("access_plans(data, replicated)", lambda: access_plans(data, replicated, STENCIL)),
-                ("access_plans(tree, compute)", lambda: access_plans(tree, compute, STENCIL)),
-                ("shared_workers(data, other)", lambda: shared_workers(data, other)),
-                ("check_placement(idle, ...)", lambda: check_placement(idle, require_occupied=True))]
+    other = bind(
+        source=iterations,
+        decomposition=Decomposition(Block(axis=0, parts=2), Block(axis=1, parts=2)),
+        mapping=Map(grid=Grid(shape=(2, 2)), place={0: 0, 1: 1}),
+    )
+    replicated = bind(
+        source=iterations,
+        decomposition=Decomposition(Block(axis=0, parts=4)),
+        mapping=Map(grid=WORKERS, place={0: 0}, replicate=[1]),
+    )
+    attempts = [
+        ("access_plans(..., boundary='wrap')",
+         lambda: access_plans(data=data, compute=compute, offsets=STENCIL, boundary="wrap")),
+        ("access_plans(data, replicated)",
+         lambda: access_plans(data=data, compute=replicated, offsets=STENCIL)),
+        ("access_plans(tree, compute)",
+         lambda: access_plans(data=tree, compute=compute, offsets=STENCIL)),
+        ("shared_workers(data, other)",
+         lambda: shared_workers(data, other)),
+        ("check_placement(idle, ...)",
+         lambda: check_placement(layout=idle, require_occupied=True)),
+    ]
     for text, attempt in attempts:
         try:
             attempt()
@@ -191,10 +265,10 @@ def main(argv):
     problems = {"placement": placement_problems(place, require_occupied=True),
                 "rejected": placement_problems(idle, require_occupied=True)}
     if out is not None:
-        visualize(layers, relations=relations, problems=problems, labels=labels,
+        visualize(views=layers, relations=relations, problems=problems, labels=labels,
                   title="The stencil on the 12x8 plate: data, compute, output, placement",
                   filename=f"{out}/figure.html")
-        visualize(tree, title="The plate in L2 and L1", filename=f"{out}/hierarchy.html")
+        visualize(views=tree, title="The plate in L2 and L1", filename=f"{out}/hierarchy.html")
     # --8<-- [end:figure]
     print("\nAll checks passed.")
 

@@ -28,7 +28,7 @@ Then `B = S @ A`: the zero boundary is simply the missing entries of the edge ro
 | sparsity | a `CSRPattern` | which nodes each row touches |
 | communication | `inspect(rows, pattern)` | derived from the two: ghosts, imports, exports per worker |
 
-`owner_array(owner, grid=Grid((4, 2)))` turns the owner array into the pieces you already know: an `UnevenBlock` whose pieces are **runs of equal owner** along the ids, and a `TableMap` from run to worker. So `bind`, `plan`, `validate` and local numbering work unchanged. A worker's **ghosts** are the nodes its rows touch but it does not own: chapter 5's halo, computed per node instead of per box.
+`owner_array(owner, grid=Grid(shape=(4, 2)))` turns the owner array into the pieces you already know: an `UnevenBlock` whose pieces are **runs of equal owner** along the ids, and a `TableMap` from run to worker. So `bind`, `plan`, `validate` and local numbering work unchanged. A worker's **ghosts** are the nodes its rows touch but it does not own: chapter 5's halo, computed per node instead of per box.
 
 ### Four partitions
 
@@ -86,7 +86,7 @@ The executor, checked against the plate computed with plain loops (`stencil_refe
 
 | Line | Meaning |
 |---|---|
-| `bind(DataSource(None, (96,)), *owner_array(owner, grid=WORKERS))` | A 1-D view over the node ids; `TableMap` sends each run to a worker of `Grid((4, 2))`. |
+| `bind(DataSource(None, (96,)), *owner_array(owner, grid=WORKERS))` | A 1-D view over the node ids; `TableMap` sends each run to a worker of `Grid(shape=(4, 2))`. |
 | `inspect(rows, pattern)` | Per worker: rows, owned ids, ghosts, imports by source, exports by destination. |
 | `plan.local_csr(pattern)` | The worker's rows with columns renumbered: owned ids first, then ghosts. |
 | `scatter(rows, a)` | Each worker's local copy of its own entries of `A`. |
@@ -159,9 +159,3 @@ On the left, consecutive ids are strips of a row and a half; worker `10`'s strip
 ## Next
 
 Back to the [start page](../index.md), or to [chapter 11](../11_final/index.md) for the whole structured example in one picture.
-
-## References
-
-- `README.md`, sections "6. Irregular partitions (category 3)" and "Irregular partitions (category 3)"
-- `distlayout/irregular.py`: `grid_graph`, `owner_array`, `block_partition`, `random_partition`, `bfs_partition`, `renumber`, `inspect`, `scatter`, `exchange`, `spmv`, `gather`
-- `tests/test_irregular.py`, `tests/test_air_ghosts.py`

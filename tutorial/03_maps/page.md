@@ -1,7 +1,7 @@
 # 3 · Handing out pieces
 
 !!! abstract "In this chapter you will"
-    - describe the 8 workers as a `Grid((4, 2))`;
+    - describe the 8 workers as a `Grid(shape=(4, 2))`;
     - send each piece to a worker with `Map`, and give a grid axis copies with `replicate=`;
     - write any affine assignment as an `OwnerMap`, use the `cyclic` / `block_cyclic` / `skew` recipes, or write the assignment out with `TableMap`;
     - see why a map, on its own, does not yet know the plate.
@@ -20,7 +20,7 @@ Keeping the two arrows apart is what lets you change one without the other. The 
 
 ### Workers are a grid of logical points
 
-`Grid((4, 2))` is 8 workers arranged 4 by 2. A worker is a **logical** grid point: an index in the program, not a physical tile. Where the workers sit on hardware (PEs) is chapter 8's question. Like a domain, the grid has a linear order: worker `(1, 0)` is number 2 in C order, and we print it `10`.
+`Grid(shape=(4, 2))` is 8 workers arranged 4 by 2. A worker is a **logical** grid point: an index in the program, not a physical tile. Where the workers sit on hardware (PEs) is chapter 8's question. Like a domain, the grid has a linear order: worker `(1, 0)` is number 2 in C order, and we print it `10`.
 
 ### Map: piece coordinate k on grid axis g
 
@@ -31,7 +31,7 @@ Keeping the two arrows apart is what lets you change one without the other. The 
 
 ### Replication: copies along an axis
 
-Cut the plate into 4 horizontal bands of 3 rows (`Block(0, 4)`, one coordinate `t0`) and write `Map(W, {0: 0}, replicate=[1])`. Grid axis 1 receives no coordinate; instead, **both** workers along it hold the band:
+Cut the plate into 4 horizontal bands of 3 rows (`Block(axis=0, parts=4)`, one coordinate `t0`) and write `Map(W, {0: 0}, replicate=[1])`. Grid axis 1 receives no coordinate; instead, **both** workers along it hold the band:
 
 ```text
    band t0 = 1  (rows 3 to 5, all 8 columns)
@@ -55,13 +55,13 @@ leaves the left column of pieces (`t1 = 0`) in place and rotates the right colum
 
 | Tool | What it gives | On our plate |
 |---|---|---|
-| `cyclic(12, 4)` | `Block(0, 12)` + `t0 mod 4` on `Grid(4)` | row `i` goes to worker `i mod 4` |
-| `block_cyclic(12, 3, 4)` | `Block(0, 4)` + `t0 mod 4` | bands of 3 rows dealt round-robin (4 bands, so one each) |
+| `cyclic(12, 4)` | `Block(axis=0, parts=12)` + `t0 mod 4` on `Grid(4)` | row `i` goes to worker `i mod 4` |
+| `block_cyclic(12, 3, 4)` | `Block(axis=0, parts=4)` + `t0 mod 4` | bands of 3 rows dealt round-robin (4 bands, so one each) |
 | `skew((12, 8), 4)` | 1×1 pieces + `(t0 + t1) mod 4` | cell `(i, j)` to `(i + j) mod 4`: each row shifted by one from the row above |
 | `TableMap(W, [...])` | piece `k` goes to the worker in entry `k` | any assignment, written out |
 | `Replicate(W)` | every grid axis replicated | all 8 workers hold the whole plate; `(0, 0)` is the primary |
 
-The recipes return a **(cut, map) pair** for a one-axis grid. For our 4×2 grid we write the 2-D version ourselves: `Block(0, 12), Block(1, 2)` with `{0: "t0 mod 4", 1: "t1"}` cuts every row into a left and a right half (pieces of 1 row by 4 columns) and gives each of the 8 workers 3 of them.
+The recipes return a **(cut, map) pair** for a one-axis grid. For our 4×2 grid we write the 2-D version ourselves: `Block(axis=0, parts=12), Block(axis=1, parts=2)` with `{0: "t0 mod 4", 1: "t1"}` cuts every row into a left and a right half (pieces of 1 row by 4 columns) and gives each of the 8 workers 3 of them.
 
 ## The code
 
@@ -159,16 +159,9 @@ A different cut with a cyclic owner map: 24 pieces of size `(1, 4)`, one row by 
 
 - **An unbound map answers for any piece.** `Map(W, {0: 0, 1: 1}).primary((7, 0))` returns `(7, 0)`, a worker that does not exist, because the rule has no source to check against. Call `check(num_parts)` or bind it (chapter 4); `.on(...)` fixes its source.
 - **Replicas are not owners.** `holders` includes the replica `(1, 1)`, `primary` never does. Code that writes data must write only at the primary.
-- **Recipes target a one-axis grid.** `cyclic`, `block_cyclic` and `skew` build `Grid(4)`; on `Grid((4, 2))` write the owner map yourself, as section 6 does.
+- **Recipes target a one-axis grid.** `cyclic`, `block_cyclic` and `skew` build `Grid(4)`; on `Grid(shape=(4, 2))` write the owner map yourself, as section 6 does.
 - **`Map` places coordinates, not pieces.** `Map(W, {0: 1, 1: 0})` puts coordinate 0, with 4 parts, on axis 1, which has 2 workers; `check` refuses it. Transposing needs a 2×4 grid, or an `OwnerMap`.
 
 ## Next
 
 [Chapter 4](../04_bind/index.md) attaches a cut and a map to the plate's data, and asks the bound view who owns `A[5, 2]`.
-
-## References
-
-- `README.md`, sections "2. Mapping", "4. Layout recipes" and "Owner maps (category 2)"
-- `distlayout/mapping.py`: `Grid`, `Map`, `OwnerMap`, `TableMap`, `Replicate`; `distlayout/layouts.py`: `cyclic`, `block_cyclic`, `skew`; `distlayout/expr.py`
-- `tests/test_maps.py`, `tests/test_owner_maps.py`
-- `examples/maps.py`

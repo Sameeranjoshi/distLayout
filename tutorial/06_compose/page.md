@@ -12,13 +12,13 @@ In chapter 3 one map sent each piece straight to a worker. Real assignments are 
 
 ```mermaid
 flowchart LR
-    P["pieces<br/>Domain((4, 2), 'pieces')"] -- "shift: (t0 + 1) mod 4" --> S["slots<br/>Domain((4, 2), 'slots')"]
-    S -- "deal: slot (a, b) → worker (a, b)" --> W["workers<br/>Domain((4, 2), 'workers')"]
+    P["pieces<br/>Domain(shape=(4, 2), 'pieces')"] -- "shift: (t0 + 1) mod 4" --> S["slots<br/>Domain(shape=(4, 2), 'slots')"]
+    S -- "deal: slot (a, b) → worker (a, b)" --> W["workers<br/>Domain(shape=(4, 2), 'workers')"]
 ```
 
 `compose(shift, deal)` applies `shift` first, then `deal`. Here `shift` moves every piece one row down the grid of slots, wrapping around, and `deal` gives slot `(a, b)` to worker `(a, b)`. Piece `P(0,0)`, the top-left 3×4 block of the plate, ends at worker `10`; piece `P(3,0)` wraps around to worker `00`.
 
-**Named endpoints.** `m.on(source, destination)` states which spaces a rule connects; the result is a `BoundMap`. `Domain((4, 2), "slots")` and `Domain((4, 2), "workers")` have the same shape but are different spaces, and the name is how the library tells them apart. At every junction of a chain the shapes must agree, and the names too, under one rule:
+**Named endpoints.** `m.on(source, destination)` states which spaces a rule connects; the result is a `BoundMap`. `Domain(shape=(4, 2), "slots")` and `Domain(shape=(4, 2), "workers")` have the same shape but are different spaces, and the name is how the library tells them apart. At every junction of a chain the shapes must agree, and the names too, under one rule:
 
 | Producer's end | Consumer's start | Accepted? |
 |---|---|---|
@@ -116,10 +116,3 @@ Section 6 of the output shows six refusals:
 ## Next
 
 [Chapter 7](../07_hierarchy/index.md) puts a whole layout inside every piece: two levels of memory, L2 and L1.
-
-## References
-
-- `README.md`, section "2. Mapping: which PE holds each piece" (`compose`, `.on`, the endpoint rule)
-- `distlayout/composition.py`: `compose`, `Composed`, `BoundMap`
-- `tests/test_maps.py`
-- `examples/maps.py`

@@ -113,11 +113,3 @@ The library is not wrong here: it delivers exactly the box it was given. The ove
 ## Next
 
 [Chapter 6](../06_compose/index.md) goes back to the map, and builds it from several decisions that can be changed one at a time.
-
-## References
-
-- `README.md`, section "3. Binding: attach a layout to existing data" (`DistributedView` queries, `plan`)
-- `distlayout/view.py`: `DistributedView.plan`, `MaterializationPlan`, `Transfer`
-- `distlayout/viz.py`: `visualize` (relations)
-- `tests/test_core.py`, `tests/test_access.py`
-- `examples/demo.py`, `examples/visualize.py`

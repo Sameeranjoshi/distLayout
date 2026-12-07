@@ -42,14 +42,27 @@ def main(argv):
     out = argv[0] if argv else None
 
     # --8<-- [start:view]
-    A = DataSource(None, (12, 8))                                   # the plate; no storage needed here
-    data = bind(A, Decomposition(Block(0, 4), Block(1, 2)), Map(Grid((4, 2)), {0: 0, 1: 1}))
+    A = DataSource(
+        handle=None,                                  # the plate; no storage needed here
+        global_shape=(12, 8),                         # 12 rows, 8 columns
+    )
+    data = bind(
+        source=A,
+        decomposition=Decomposition(
+            Block(axis=0, parts=4),                   # rows into 4 bands
+            Block(axis=1, parts=2),                   # columns into 2 bands
+        ),
+        mapping=Map(
+            grid=Grid(shape=(4, 2)),                  # 4 x 2 workers
+            place={0: 0, 1: 1},                       # piece axis 0 -> grid axis 0, piece axis 1 -> grid axis 1
+        ),
+    )
     me = (1, 0)
-    block = data.held_region(me)
+    block = data.held_region(pe=me)
     print("== 1. Worker 10 and its block")
     print(f"   worker 10 holds {block}")
     # --8<-- [end:view]
-    assert block == Box((3, 0), (3, 4))
+    assert block == Box(offset=(3, 0), size=(3, 4))
 
     # --8<-- [start:request]
     start = []
@@ -57,16 +70,16 @@ def main(argv):
     for axis in range(2):
         start.append(block.offset[axis] - 1)                         # grow by the halo radius, 1
         stop.append(block.stop[axis] + 1)
-    grown = Box.from_bounds(start, stop)
-    request = grown.intersect(Box.full(A.global_shape))              # clip to the plate
+    grown = Box.from_bounds(start=start, stop=stop)
+    request = grown.intersect(other=Box.full(shape=A.global_shape))  # clip to the plate
     print("\n== 2. The halo request: the block grown by one, clipped to the plate")
     print(f"   grown {grown}, clipped {request} = {request!r}, volume {request.volume}")
     # --8<-- [end:request]
     assert str(grown) == "[2:7, -1:5)"
-    assert request == Box((2, 0), (5, 5)) and request.volume == 25
+    assert request == Box(offset=(2, 0), size=(5, 5)) and request.volume == 25
 
     # --8<-- [start:plan]
-    plan = data.plan(me, request)
+    plan = data.plan(pe=me, request=request)
     print("\n== 3. The plan: one transfer per piece the request touches")
     print(f"   plan for worker {short(plan.pe)}, request {plan.request}")
     print(f"   {'region':<16}{'dst_offset':<12}source")
@@ -107,38 +120,46 @@ def main(argv):
     print("\n== 5. Remote sources of every worker's halo (axis 0 down, axis 1 across)")
     counts = {}
     for w in data.grid.coords():
-        held = data.held_region(w)
+        held = data.held_region(pe=w)
         lo = []
         hi = []
         for axis in range(2):
             lo.append(held.offset[axis] - 1)
             hi.append(held.stop[axis] + 1)
-        halo = Box.from_bounds(lo, hi).intersect(Box.full(A.global_shape))
-        counts[w] = len(data.plan(w, halo).remote)
+        halo = Box.from_bounds(start=lo, stop=hi).intersect(other=Box.full(shape=A.global_shape))
+        counts[w] = len(data.plan(pe=w, request=halo).remote)
     for row in range(4):
         print(f"   {short((row, 0))}: {counts[(row, 0)]}   {short((row, 1))}: {counts[(row, 1)]}")
     # --8<-- [end:every]
     assert counts[(0, 0)] == 3 and counts[(3, 1)] == 3 and counts[(1, 0)] == 5 and counts[(2, 1)] == 5
 
     # --8<-- [start:default]
-    own = data.plan(me)                                               # no request: what the worker holds
+    own = data.plan(pe=me)                                               # no request: what the worker holds
     print("\n== 6. With no request, the plan covers what the worker already holds")
     print(f"   request {own.request}: {len(own.transfers)} transfer, all local: {own.is_local}")
     # --8<-- [end:default]
     assert own.request == block and own.is_local and len(own.transfers) == 1
 
     # --8<-- [start:replicated]
-    strips = bind(A, Decomposition(Block(0, 4)), Map(Grid((4, 2)), {0: 0}, replicate=[1]))
-    copy = strips.plan((1, 1), request)                              # worker 11 holds a replica of [3:6, 0:8)
+    strips = bind(
+        source=A,
+        decomposition=Decomposition(Block(axis=0, parts=4)),
+        mapping=Map(
+            grid=Grid(shape=(4, 2)),
+            place={0: 0},                             # piece axis 0 -> grid axis 0
+            replicate=[1],                            # every worker along grid axis 1 holds a copy
+        ),
+    )
+    copy = strips.plan(pe=(1, 1), request=request)                             # worker 11 holds a replica of [3:6, 0:8)
     print("\n== 7. The same request on a replicated layout (bands of rows, grid axis 1 replicated)")
     holders = []
-    for h in strips.holders((2, 0)):
+    for h in strips.holders(index=(2, 0)):
         holders.append(short(h))
-    print(f"   holders of (2, 0): {', '.join(holders)}; primary owner {short(strips.primary_owner((2, 0)))}")
+    print(f"   holders of (2, 0): {', '.join(holders)}; primary owner {short(strips.primary_owner(index=(2, 0)))}")
     for t in copy.transfers:
         print(f"   {str(t.region):<16}{str(t.dst_offset):<12}{describe(t)}")
     # --8<-- [end:replicated]
-    assert strips.holders((2, 0)) == ((0, 0), (0, 1))
+    assert strips.holders(index=(2, 0)) == ((0, 0), (0, 1))
     assert len(copy.local) == 1 and len(copy.remote) == 2
     assert [t.src_pe for t in copy.remote] == [(0, 0), (2, 0)]
 
@@ -147,7 +168,7 @@ def main(argv):
     for c in block.indices():
         for off in STENCIL:
             g = (c[0] + off[0], c[1] + off[1])
-            if request.contains(g):
+            if request.contains(index=g):
                 needed.add(g)
     read = []
     unread = []
@@ -173,10 +194,11 @@ def main(argv):
 
     print("\n== 9. What the library refuses")
     relation = {"id": "halo", "plans": plan, "at": "A", "source": "A"}
-    attempts = [("data.plan(me, grown)", lambda: data.plan(me, grown)),
-                ("data.plan(me, Box((2,), (5,)))", lambda: data.plan(me, Box((2,), (5,)))),
-                ("data.plan((4, 0), request)", lambda: data.plan((4, 0), request)),
-                ("visualize: a bare plan", lambda: visualize({"A": data}, relations=[relation]))]
+    attempts = [("data.plan(me, grown)", lambda: data.plan(pe=me, request=grown)),
+                ("data.plan(me, Box((2,), (5,)))",
+                 lambda: data.plan(pe=me, request=Box(offset=(2,), size=(5,)))),
+                ("data.plan((4, 0), request)", lambda: data.plan(pe=(4, 0), request=request)),
+                ("visualize: a bare plan", lambda: visualize(views={"A": data}, relations=[relation]))]
     for text, attempt in attempts:
         try:
             attempt()
@@ -188,8 +210,13 @@ def main(argv):
     if out is not None:
         relation = {"id": "halo", "label": "halo request of worker 10", "plans": {me: ((plan,),)},
                     "at": "A", "source": "A"}
-        visualize({"A": data}, relations=[relation], labels={"A": "A, 3x4 blocks on 4x2 workers"},
-                  title="Chapter 5: the halo plan of worker 10", filename=f"{out}/figure.html")
+        visualize(
+            views={"A": data},
+            relations=[relation],
+            labels={"A": "A, 3x4 blocks on 4x2 workers"},
+            title="Chapter 5: the halo plan of worker 10",
+            filename=f"{out}/figure.html",
+        )
     print("\nAll checks passed.")
 
 

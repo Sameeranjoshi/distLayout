@@ -16,7 +16,7 @@ B[i, j] = A[i, j] + A[i-1, j] + A[i+1, j] + A[i, j-1] + A[i, j+1]      (zero out
 
 Eight workers will share the work. Before we can say who owns what, we need a precise way to name *where* things are. That is all this chapter does. Nothing is cut, mapped or stored yet.
 
-**A domain is a coordinate space, not storage.** `Domain((12, 8), name="A")` is the set of integer points `(i, j)` with `0 ≤ i < 12` and `0 ≤ j < 8`. It holds no numbers. The same class will later describe an iteration space, a grid of workers or an array of physical PEs. The name is part of the identity: two domains are equal only if their shapes *and* names are, so a 12×8 plate `A` and an anonymous 12×8 domain are different things.
+**A domain is a coordinate space, not storage.** `Domain(shape=(12, 8), name="A")` is the set of integer points `(i, j)` with `0 ≤ i < 12` and `0 ≤ j < 8`. It holds no numbers. The same class will later describe an iteration space, a grid of workers or an array of physical PEs. The name is part of the identity: two domains are equal only if their shapes *and* names are, so a 12×8 plate `A` and an anonymous 12×8 domain are different things.
 
 Throughout the tutorial, pictures follow one convention, the same as the library's own visualizer: **axis 0 (i) runs top to bottom, axis 1 (j) left to right.** The plate is 12 rows of 8.
 
@@ -77,7 +77,7 @@ Not every set of points is a rectangle. An `IndexSet` keeps a set of linear ids 
 
 | Line | Meaning |
 |---|---|
-| `Domain((12, 8), name="A")` | The plate's coordinate space. The name makes it distinct from other 12×8 spaces. |
+| `Domain(shape=(12, 8), name="A")` | The plate's coordinate space. The name makes it distinct from other 12×8 spaces. |
 | `A.linearize((5, 2), order="F")` | Position of a point when the first axis moves fastest. |
 | `Box((3, 0), (3, 4))` | Offset and **size**, not stop. A common slip is to pass the stop corner. |
 | `halo.intersect(block)` | Boxes intersect to boxes; here the block lies inside its halo. |
@@ -123,21 +123,14 @@ The last section of the output lists four refusals. Each one is an error with a 
 - a coordinate outside the domain (`(12, 0)`: i must be below 12) raises `IndexError`;
 - a coordinate of the wrong rank raises `ValueError`, instead of reading only the first two numbers;
 - an order that is not a permutation of the axes (`(0, 0)`) is refused;
-- a negative extent is refused. A **zero** extent is allowed: `Domain((0, 3))` has no points, and `Domain(())`, of rank 0, has exactly one.
+- a negative extent is refused. A **zero** extent is allowed: `Domain(shape=(0, 3))` has no points, and `Domain(())`, of rank 0, has exactly one.
 
 ## Pitfalls
 
 - **`Box` takes a size.** `Box((2, 0), (7, 5))` is `[2:9, 0:5)`, not `[2:7, 0:5)`. Use `Box.from_bounds` when you think in corners.
-- **Names matter for equality.** `Domain((12, 8)) != Domain((12, 8), name="A")`. This becomes useful in chapter 6, where a map's endpoints are checked by name.
+- **Names matter for equality.** `Domain(shape=(12, 8)) != Domain(shape=(12, 8), name="A")`. This becomes useful in chapter 6, where a map's endpoints are checked by name.
 - **Order is per call.** Mixing C positions from one call with F positions from another gives wrong answers with no error, because the library cannot know which you meant.
 
 ## Next
 
 [Chapter 2](../02_cuts/index.md) cuts the plate into pieces. It does this without mentioning workers at all.
-
-## References
-
-- `README.md`, section "1. Index spaces and cuts"
-- `distlayout/region.py`: `Domain`, `Box`, `IndexSet`, `linearize`, `delinearize`
-- `tests/test_domains.py`
-- `examples/domains.py`

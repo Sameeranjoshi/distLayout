@@ -14,19 +14,19 @@ The first ten chapters each answered one question. This chapter puts the decisio
 B[i, j] = A[i, j] + A[i-1, j] + A[i+1, j] + A[i, j-1] + A[i, j+1]      (zero outside the plate)
 ```
 
-on the 12×8 plate, with eight logical workers `Grid((4, 2))`. In every picture, **axis 0 runs top to bottom and axis 1 left to right**, as `visualize` draws it: the plate is 12 rows by 8 columns.
+on the 12×8 plate, with eight logical workers `Grid(shape=(4, 2))`. In every picture, **axis 0 runs top to bottom and axis 1 left to right**, as `visualize` draws it: the plate is 12 rows by 8 columns.
 
 **Each decision is its own bound view.** Nothing in the library groups them into a "program". They meet only through the worker domain they all name, and the plans that relate them:
 
 | Decision | Object | Chapter |
 |---|---|---|
-| the plate | `Domain((12, 8), name="A")`, and `B`, `iterations` alike | [1](../01_plate/index.md) |
-| data: who holds `A` | `Decomposition(Block(0, 4), Block(1, 2))` (3×4 pieces), `Map(Grid((4, 2)), {0: 0, 1: 1})` | [2](../02_cuts/index.md), [3](../03_maps/index.md), [4](../04_bind/index.md) |
-| compute: who runs each iteration | the same cut, `OwnerMap(Grid((4, 2)), {0: "(t0 + 1) mod 4", 1: "t1"})`: the next worker along axis 0 | [10](../10_access/index.md) |
-| output: who owns `B` | `Decomposition(Block(0, 1), Block(1, 8))` (column strips: all 12 rows at one axis-1 index), `OwnerMap(Grid((4, 2)), {0: "t1 floordiv 2", 1: "t1 mod 2"})` | [10](../10_access/index.md) |
-| placement: which PEs each worker uses | an 8×4 PE array, `Block(0, 4), Block(1, 2)`, `Map(Grid((4, 2)), {0: 0, 1: 1})`: 2×2 PEs per worker | [8](../08_placement/index.md) |
+| the plate | `Domain(shape=(12, 8), name="A")`, and `B`, `iterations` alike | [1](../01_plate/index.md) |
+| data: who holds `A` | `Decomposition(Block(axis=0, parts=4), Block(axis=1, parts=2))` (3×4 pieces), `Map(grid=Grid(shape=(4, 2)), place={0: 0, 1: 1})` | [2](../02_cuts/index.md), [3](../03_maps/index.md), [4](../04_bind/index.md) |
+| compute: who runs each iteration | the same cut, `OwnerMap(grid=Grid(shape=(4, 2)), exprs={0: "(t0 + 1) mod 4", 1: "t1"})`: the next worker along axis 0 | [10](../10_access/index.md) |
+| output: who owns `B` | `Decomposition(Block(axis=0, parts=1), Block(axis=1, parts=8))` (column strips: all 12 rows at one axis-1 index), `OwnerMap(grid=Grid(shape=(4, 2)), exprs={0: "t1 floordiv 2", 1: "t1 mod 2"})` | [10](../10_access/index.md) |
+| placement: which PEs each worker uses | an 8×4 PE array, `Block(axis=0, parts=4), Block(axis=1, parts=2)`, `Map(grid=Grid(shape=(4, 2)), place={0: 0, 1: 1})`: 2×2 PEs per worker | [8](../08_placement/index.md) |
 | what moves | `access_plans` with the five offsets, `output_plans` | [5](../05_plan/index.md), [10](../10_access/index.md) |
-| memory levels | `Layout` level `"L2"` (`Block(0, 2), Block(1, 2)` on `Grid((2, 2))`) with inner level `"L1"` (`Block(0, 3), Block(1, 2)` on `Grid((3, 2))`), checked by `fit` | [7](../07_hierarchy/index.md) |
+| memory levels | `Layout` level `"L2"` (`Block(axis=0, parts=2), Block(axis=1, parts=2)` on `Grid(shape=(2, 2))`) with inner level `"L1"` (`Block(axis=0, parts=3), Block(axis=1, parts=2)` on `Grid(shape=(3, 2))`), checked by `fit` | [7](../07_hierarchy/index.md) |
 
 Chapters [6](../06_compose/index.md) and [9](../09_transform/index.md) are not rows of this table: they showed how to change one decision and keep the others (`compose`, `Composed.replace`, `dataclasses.replace`). The summary below does exactly that, one view per row.
 
@@ -87,7 +87,7 @@ The summary changes one view per row and asks the same questions again:
 | Line | Meaning |
 |---|---|
 | `bind(iterations, BLOCKS, OwnerMap(...))` | The compute assignment is a bound view of the iteration space, like any data layout. |
-| `shared_workers(data, compute, output, place)` | All four maps send their pieces to one worker domain, `Domain((4, 2))`; otherwise `ValueError`. |
+| `shared_workers(data, compute, output, place)` | All four maps send their pieces to one worker domain, `Domain(shape=(4, 2))`; otherwise `ValueError`. |
 | `access_plans(data, compute, STENCIL)` | Per worker, per compute box, per offset: an ordinary `plan` on the data view. |
 | `output_plans(output, compute)` | Per owner of `B`, per owned region: a `plan` on the compute view, so `src_pe` is who computed it. |
 | `placement_problems(place, require_occupied=True)` | Exclusive, rectangular and occupied: `()` means none broken. |
@@ -145,7 +145,7 @@ The last section of the output lists five refusals. Each one marks an edge of wh
 - **`boundary="wrap"`**: a periodic plate is refused. `access_plans` clips shifted boxes at the edge; wrapping would need each box split into its wrapped parts.
 - **Replicated computation**: a compute view whose pieces have several holders would run each iteration more than once. It is refused, not deduplicated.
 - **A `TreeView` in `access_plans`**: plans are made on flat views. The L2/L1 tree can be flattened explicitly with `tree.flatten()`, but planning across levels is not implemented.
-- **A compute view on `Grid((2, 2))`**: `shared_workers` refuses views on different worker domains. Nothing is redistributed to make them agree.
+- **A compute view on `Grid(shape=(2, 2))`**: `shared_workers` refuses views on different worker domains. Nothing is redistributed to make them agree.
 - **`check_placement` on the rejected placement**: four workers hold no PE. `placement_problems` returns the same problems as records; `check_placement` raises them as one `ValueError`.
 
 ## Pitfalls
@@ -174,12 +174,3 @@ The repository also holds **experiments**, under [`docs/unified_layout/`](https:
 ## Next
 
 Two extensions continue the story: [E1](../e1_air/index.md) turns the data layout into an MLIR-AIR module, and [E2](../e2_irregular/index.md) treats the same plate as an irregular graph.
-
-## References
-
-- `README.md`, sections "What a computation needs: data, compute and output views together", "Reading a layout as a placement: spatial checks", "Hierarchy and coordinates" and "Your own layouts: `visualize`"
-- `distlayout/access.py`: `shared_workers`, `access_plans`, `output_plans`
-- `distlayout/spatial.py`: `placement_problems`, `check_placement`; `distlayout/tree.py`: `bind_tree`, `TreeView.fit`
-- `distlayout/viz.py`: `visualize`
-- `tests/test_access.py`, `tests/test_spatial_legality.py`, `tests/test_tree.py`, `tests/test_visualize.py`
-- `examples/access.py`, `examples/visualize.py`

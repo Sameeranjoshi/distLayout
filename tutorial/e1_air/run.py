@@ -40,13 +40,13 @@ def short(coord):
 
 def halo_request(view, worker, radius):
     """The worker's block grown by ``radius`` and clipped to the plate (chapter 5's request box)."""
-    block = view.held_region(worker)
+    block = view.held_region(pe=worker)
     lo = []
     hi = []
     for a in range(len(view.shape)):
         lo.append(max(0, block.offset[a] - radius))
         hi.append(min(view.shape[a], block.offset[a] + block.size[a] + radius))
-    return Box.from_bounds(tuple(lo), tuple(hi))
+    return Box.from_bounds(start=tuple(lo), stop=tuple(hi))
 
 
 def air_available():
@@ -73,7 +73,7 @@ def dma_operands(line):
 def build_section(data, compute):
     """Section 4: build the modules with air.api and pick out the lines the page discusses."""
     lines = []
-    module = str(air_backend.copy_kernel(data, halo=1).build(target="npu2"))
+    module = str(air_backend.copy_kernel(view=data, halo=1).build(target="npu2"))
     text = module.splitlines()
     lines.append(f"   copy_kernel(data, halo=1).build(target='npu2'): {len(text)} lines of MLIR")
     for line in text:
@@ -101,20 +101,30 @@ def build_section(data, compute):
     lines.append(f"     {stores[0]}")
     lines.append(f"   zero fills of edge tiles (memref.store of 0.0): {module.count('memref.store %cst')}")
 
-    module = str(air_backend.copy_kernel(data, halo=1, cores=(4, 2)).build(target="npu2"))
+    module = str(air_backend.copy_kernel(view=data, halo=1, cores=(4, 2)).build(target="npu2"))
     herd = [line for line in module.splitlines() if "air.herd @" in line][0]
     lines.append("   with cores=(4, 2):")
     lines.append("   " + herd.strip().split(" args(")[0])
 
-    module = str(air_backend.copy_kernel(compute, name="shifted").build(target="npu2"))
+    module = str(air_backend.copy_kernel(view=compute, name="shifted").build(target="npu2"))
     lines.append("   copy_kernel(compute) for the shifted owner map: the inverted map reaches the DMA offset")
     lines.append("   " + [line for line in module.splitlines() if line.startswith("#map =")][0])
 
-    v3 = bind(DataSource(None, (12, 8, 4)), Decomposition(Block(0, 4), Block(1, 2), Block(2, 2)),
-              Map(Grid((4, 2, 2)), {0: 0, 1: 1, 2: 2}))
-    attempts = [("copy_kernel(3-D grid (4, 2, 2))", lambda: air_backend.copy_kernel(v3).build(target="npu2")),
-                ("copy_kernel(data, halo=1, boundary='pad')",
-                 lambda: air_backend.copy_kernel(data, halo=1, boundary="pad").build(target="npu2"))]
+    v3 = bind(
+        source=DataSource(handle=None, global_shape=(12, 8, 4)),
+        decomposition=Decomposition(
+            Block(axis=0, parts=4),
+            Block(axis=1, parts=2),
+            Block(axis=2, parts=2),
+        ),
+        mapping=Map(grid=Grid(shape=(4, 2, 2)), place={0: 0, 1: 1, 2: 2}),
+    )
+    attempts = [
+        ("copy_kernel(3-D grid (4, 2, 2))",
+         lambda: air_backend.copy_kernel(view=v3).build(target="npu2")),
+        ("copy_kernel(data, halo=1, boundary='pad')",
+         lambda: air_backend.copy_kernel(view=data, halo=1, boundary="pad").build(target="npu2")),
+    ]
     for what, attempt in attempts:
         try:
             attempt()
@@ -146,52 +156,77 @@ def main(argv):
     out = paths[0] if paths else None
 
     # --8<-- [start:views]
-    WORKERS = Grid((4, 2))
-    BLOCKS = Decomposition(Block(0, 4), Block(1, 2))
-    A = DataSource(None, (12, 8))      # stands in for an L2 buffer; inside a kernel, bind the air.alloc instead
-    data = bind(A, BLOCKS, Map(WORKERS, {0: 0, 1: 1}))
-    compute = bind(A, BLOCKS, OwnerMap(WORKERS, {0: "(t0 + 1) mod 4", 1: "t1"}))
+    WORKERS = Grid(shape=(4, 2))
+    BLOCKS = Decomposition(
+        Block(axis=0, parts=4),
+        Block(axis=1, parts=2),
+    )
+    A = DataSource(
+        handle=None,                   # stands in for an L2 buffer; inside a kernel, bind the air.alloc instead
+        global_shape=(12, 8),
+    )
+    data = bind(
+        source=A,
+        decomposition=BLOCKS,
+        mapping=Map(grid=WORKERS, place={0: 0, 1: 1}),
+    )
+    compute = bind(
+        source=A,
+        decomposition=BLOCKS,
+        mapping=OwnerMap(grid=WORKERS, exprs={0: "(t0 + 1) mod 4", 1: "t1"}),
+    )
     # --8<-- [end:views]
 
     # --8<-- [start:windows]
     print("== 1. What the backend reads from the data layout (no AIR needed)")
-    print(f"   herd_space(data) = {air_backend.herd_space(data)}")
-    print(f"   worker 10: offsets {air_backend.offsets(data, (1, 0))}, "
-          f"slice_key {air_backend.slice_key(data, (1, 0))}")
-    print(f"   region_shape(data, halo=1) = {air_backend.region_shape(data, halo=1)}: a 3x4 block plus one cell per side")
-    classes = air_backend.size_classes(data, halo=1)
+    print(f"   herd_space(data) = {air_backend.herd_space(view=data)}")
+    print(f"   worker 10: offsets {air_backend.offsets(view=data, coords=(1, 0))}, "
+          f"slice_key {air_backend.slice_key(view=data, coords=(1, 0))}")
+    print(f"   region_shape(data, halo=1) = {air_backend.region_shape(view=data, halo=1)}: a 3x4 block plus one cell per side")
+    classes = air_backend.size_classes(view=data, halo=1)
     print(f"   size classes: {len(classes[0])} on axis 0 (first, interior, last), {len(classes[1])} on axis 1 "
           f"-> {len(classes[0]) * len(classes[1])} static branches")
     print("   per worker: owned block, halo window loaded from L2 (chapter 5's request box)")
     for worker in WORKERS.coords():
         window = halo_request(data, worker, 1)
-        print(f"     {short(worker)}: owns {data.held_region(worker)}, loads {window} ({window.size[0]}x{window.size[1]})")
+        print(f"     {short(worker)}: owns {data.held_region(pe=worker)}, loads {window} ({window.size[0]}x{window.size[1]})")
     # --8<-- [end:windows]
-    assert [len(r) for r in air_backend.herd_space(data)] == [4, 2]
-    assert air_backend.offsets(data, (1, 0)) == (3, 0)
-    assert air_backend.region_shape(data, halo=1) == (5, 6)
+    assert [len(r) for r in air_backend.herd_space(view=data)] == [4, 2]
+    assert air_backend.offsets(view=data, coords=(1, 0)) == (3, 0)
+    assert air_backend.region_shape(view=data, halo=1) == (5, 6)
     assert (len(classes[0]), len(classes[1])) == (3, 2)
     assert str(halo_request(data, (1, 0), 1)) == "[2:7, 0:5)"
-    assert data.plan((1, 0), halo_request(data, (1, 0), 1)).request == Box((2, 0), (5, 5))
+    assert data.plan(pe=(1, 0), request=halo_request(data, (1, 0), 1)).request == Box((2, 0), (5, 5))
 
     # --8<-- [start:solve]
     print("\n== 2. The compute layout is an owner map: the backend inverts it")
-    schedule = solve(compute)
-    tx, ty, s0 = Text.var("tx"), Text.var("ty"), Text.var("s0")
-    piece = schedule.pieces((tx, ty), (s0,))
+    schedule = solve(view=compute)
+    tx = Text.var(name="tx")           # symbolic herd coordinates and loop index
+    ty = Text.var(name="ty")
+    s0 = Text.var(name="s0")
+    piece = schedule.pieces(x=(tx, ty), s=(s0,))
     print(f"   solve(compute): {schedule.slots} piece per worker, loop s0 over range({schedule.loops[0]}); "
           f"worker (tx, ty) holds piece ({piece[0]}, {piece[1]})")
     for i in range(4):
-        print(f"     worker {i}0 holds piece {schedule.concrete((i, 0))[0][1]}, "
-              f"the block {compute.held_region((i, 0))}")
+        print(f"     worker {i}0 holds piece {schedule.concrete(pe=(i, 0))[0][1]}, "
+              f"the block {compute.held_region(pe=(i, 0))}")
     # --8<-- [end:solve]
     assert schedule.loops == [1] and schedule.slots == 1 and str(piece[0]) == "(tx - 1) % 4 + s0*4" and str(piece[1]) == "ty"
-    assert schedule.concrete((1, 0)) == [(0, (0, 0))] and schedule.concrete((0, 0)) == [(0, (3, 0))]
+    assert schedule.concrete(pe=(1, 0)) == [(0, (0, 0))] and schedule.concrete(pe=(0, 0)) == [(0, (3, 0))]
 
     print("\n== 3. What distlayout refuses before any AIR is involved")
-    uneven = bind(A, Decomposition(UnevenBlock(0, parts=5), Block(1, 2)), OwnerMap(WORKERS, {0: "t0 mod 4", 1: "t1"}))
-    attempts = [("offsets(compute, (1, 0))", lambda: air_backend.offsets(compute, (1, 0))),
-                ("schedule(uneven owner map)", lambda: air_backend.schedule(uneven))]
+    uneven = bind(
+        source=A,
+        decomposition=Decomposition(
+            UnevenBlock(axis=0, parts=5),
+            Block(axis=1, parts=2),
+        ),
+        mapping=OwnerMap(grid=WORKERS, exprs={0: "t0 mod 4", 1: "t1"}),
+    )
+    attempts = [
+        ("offsets(compute, (1, 0))", lambda: air_backend.offsets(view=compute, coords=(1, 0))),
+        ("schedule(uneven owner map)", lambda: air_backend.schedule(view=uneven)),
+    ]
     for what, attempt in attempts:
         try:
             attempt()
@@ -221,12 +256,22 @@ def main(argv):
     for dx in (-1, 0, 1):
         for dy in (-1, 0, 1):
             neighbourhood.append((dx, dy))
-    reads = access_plans(data, data, neighbourhood)     # the halo box, as 9 shifted copies of each block
+    reads = access_plans(               # the halo box, as 9 shifted copies of each block
+        data=data,
+        compute=data,
+        offsets=neighbourhood,
+    )
     if out is not None:
-        visualize({"data": data}, labels={"data": "A in L2 (blocks, one per herd point)"},
-                  relations=[{"id": "halo", "label": "halo of radius 1 (what halo_load brings into L1)",
-                              "plans": reads, "at": "data", "source": "data", "offsets": neighbourhood}],
-                  title="E1: the layout the AIR backend reads", filename=f"{out}/figure.html")
+        visualize(
+            views={"data": data},
+            relations=[
+                {"id": "halo", "label": "halo of radius 1 (what halo_load brings into L1)",
+                 "plans": reads, "at": "data", "source": "data", "offsets": neighbourhood},
+            ],
+            labels={"data": "A in L2 (blocks, one per herd point)"},
+            title="E1: the layout the AIR backend reads",
+            filename=f"{out}/figure.html",
+        )
     # --8<-- [end:figure]
     print("\nAll checks passed.")
 
