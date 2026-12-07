@@ -166,7 +166,8 @@ def api_section(chapter: str) -> str:
         return ""
     out = ["", "## API at a glance", "",
            "What this chapter introduced, grouped by how you use it. The list is read from the "
-           "library when the site was built: one line per member, its call shape, then what it does.", ""]
+           "library when the site was built: one line per member, its call shape, then what it does. "
+           "The [API reference](../api/index.md) has the full descriptions.", ""]
     for role in ("call", "receive", "plumbing"):
         chosen = [n for n in names if role_of(n.split(".")[-1]) == role]
         if not chosen:

@@ -76,3 +76,15 @@ def test_every_chapter_has_an_api_section():
         assert "API at a glance" in api_section(name)
         for obj in CHAPTER_API[name]:
             assert lines_for(obj), f"{name}: {obj} lists nothing"
+
+
+def test_api_reference_lists_every_public_name_once():
+    import distlayout
+    from api_reference import TOPICS, listed_names
+
+    names = listed_names()
+    assert sorted(names) == sorted(distlayout.__all__)
+    assert len(names) == len(set(names))
+    nav = (HERE / "mkdocs.yml").read_text()
+    for slug, _, _, _ in TOPICS:
+        assert f"api/{slug}.md" in nav, f"api/{slug}.md is missing from mkdocs.yml nav"

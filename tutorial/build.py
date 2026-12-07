@@ -9,7 +9,8 @@ script runs ``run.py <stage dir>``, which prints the chapter's output and
 writes its figures into the stage directory; the output is saved as
 ``output.txt`` next to a copy of ``run.py`` and the page. Pages include code
 and output from those files (``pymdownx.snippets``), so nothing shown on a
-page is copied by hand. Then MkDocs builds ``tutorial/_build/site``.
+page is copied by hand. It also writes the API reference pages (``api_reference.py``), which
+mkdocstrings fills from the code. Then MkDocs builds ``tutorial/_build/site``.
 
 Open ``tutorial/_build/site/index.html`` in a browser; it works without a server.
 """
@@ -30,6 +31,7 @@ REPO = HERE.parent
 BUILD = HERE / "_build"
 STAGE = BUILD / "docs"
 from api import api_section  # noqa: E402
+from api_reference import write_pages  # noqa: E402
 
 CHAPTER = re.compile(r"^(\d\d|e\d)_[a-z_]+$")
 
@@ -67,6 +69,7 @@ def stage_all(verbose: bool = True) -> None:
     STAGE.mkdir(parents=True)
     shutil.copy(HERE / "index.md", STAGE / "index.md")
     shutil.copytree(HERE / "assets", STAGE / "assets")
+    write_pages(STAGE / "api")
     for chapter in chapters():
         stage = STAGE / chapter.name
         stage.mkdir()
@@ -86,7 +89,8 @@ def mkdocs(command: str) -> None:
     try:
         import mkdocs  # noqa: F401
     except ImportError:
-        raise SystemExit("MkDocs is not installed: pip install -e \".[tutorial]\" (or: pip install mkdocs-material)")
+        raise SystemExit("MkDocs is not installed: pip install -e \".[tutorial]\" "
+                         "(or: pip install mkdocs-material \"mkdocstrings[python]\")")
     args = [sys.executable, "-m", "mkdocs", command, "-f", str(HERE / "mkdocs.yml")]
     env = dict(os.environ, NO_MKDOCS_2_WARNING="1")       # Material 9 prints an end-of-life banner
     if command == "build":

@@ -9,7 +9,7 @@ One heat-diffusion step on a 12x8 plate, from coordinates to placement, built up
 python3 tutorial/04_bind/run.py                 # run one chapter
 python3 tutorial/04_bind/run.py /tmp/figs       # ... and write its figures
 
-pip install -e ".[tutorial]"                    # MkDocs + Material (only for the site)
+pip install -e ".[tutorial]"                    # MkDocs, Material, mkdocstrings (only for the site)
 python3 tutorial/build.py                       # build tutorial/_build/site; open its index.html
 python3 tutorial/build.py --serve               # live preview at http://127.0.0.1:8000
 python3 -m pytest -q tutorial                   # every chapter runs and passes its checks

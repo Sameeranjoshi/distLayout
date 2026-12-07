@@ -67,6 +67,10 @@ Optional, read in any order once you have read what they need.
 | [E1 · Generating AIR](e1_air/index.md) | The data movement as an MLIR-AIR module | chapters 4, 5; the MLIR-AIR Python package (recorded output without it) |
 | [E2 · An irregular mesh](e2_irregular/index.md) | The same plate treated as a graph: owner arrays, ghosts, `spmv` | chapters 3, 5 |
 
+## API reference
+
+The [API reference](api/index.md) lists every public name by topic, read from the code: signatures, types and descriptions. Each name says whether you call it, receive it from another call, or rarely meet it at all. Each chapter page also ends with the part of the API it introduced.
+
 ## Quick start
 
 From the repository root:
@@ -75,7 +79,7 @@ From the repository root:
 python3 tutorial/01_plate/run.py              # run one chapter: prints and checks its results
 python3 tutorial/01_plate/run.py /tmp/figs    # ... and writes its figures to /tmp/figs
 
-pip install -e ".[tutorial]"                  # MkDocs + Material, only to build this site
+pip install -e ".[tutorial]"                  # MkDocs, Material, mkdocstrings: only to build this site
 python3 tutorial/build.py                     # run every chapter, build tutorial/_build/site
 python3 tutorial/build.py --serve             # live preview at http://127.0.0.1:8000
 python3 -m pytest -q tutorial                 # every chapter runs and passes its checks

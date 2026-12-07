@@ -11,7 +11,7 @@ dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest"]
-tutorial = ["mkdocs-material"]
+tutorial = ["mkdocs-material", "mkdocstrings[python]"]
 
 [tool.setuptools.packages.find]
 include = ["distlayout*"]

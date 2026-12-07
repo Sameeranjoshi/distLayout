@@ -66,13 +66,13 @@ Elsewhere, **not verified here**: install a wheel from `https://github.com/Xilin
 ## Tutorial
 
 ```bash
-pip install -e ".[tutorial]"                               # MkDocs + Material, only for the site
+pip install -e ".[tutorial]"                               # MkDocs, Material, mkdocstrings: only for the site
 python3 tutorial/01_plate/run.py [figure dir]              # one chapter: prints and checks itself
 python3 tutorial/build.py                                  # run all chapters, build tutorial/_build/site (git-ignored)
 python3 tutorial/build.py --serve                          # live preview
 ```
 
-`build.py` stages each chapter's `page.md`, `run.py`, captured output and figures into `tutorial/_build/docs`, then runs `mkdocs build --strict`. Pages include code and output from those files, never copies. Material for MkDocs 9 announces end of life on 2027-05-05; its successor, Zensical, reads the same `mkdocs.yml`.
+`build.py` stages each chapter's `page.md`, `run.py`, captured output and figures into `tutorial/_build/docs`, then runs `mkdocs build --strict`. Pages include code and output from those files, never copies. It also writes the API reference pages (`tutorial/api_reference.py`): one page per topic, names grouped by `distlayout.API_GROUPS`, members limited to `distlayout.API_MEMBERS`; mkdocstrings fills in signatures and docstrings from the code. Material for MkDocs 9 announces end of life on 2027-05-05; its successor, Zensical, reads the same `mkdocs.yml`.
 
 ## Examples
 
